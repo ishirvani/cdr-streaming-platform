@@ -1,0 +1,4 @@
+cf028c4161b470942f8aac9c1c6e467ed7ac49f52790188addf39ba581fb9dff  ./cdr.jsonl.gz
+976d39e4552399ede937137bbac7485db890295916228bb9dabc6f47c07c2097  ./telemetry_optional.csv.gz
+6d7c1acddf382f606207920ce26bb12d4ca2994d00901fd2038854851608eeeb  ./cell_inventory.csv
+31ba6f62e7d8ce5a189aca8c1b938c566d0ffdeb76a873e895d82a5b04813d4a  ./quality_fixture.jsonl

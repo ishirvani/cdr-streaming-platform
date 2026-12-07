@@ -1,0 +1,55 @@
+# CAPSTONE 01_Telecom — Stage 1 (Ingestion) infrastructure.
+# Single-node Kafka in KRaft mode. Pinned image, named volume, health check.
+# The broker port is bound to 127.0.0.1 only: never publicly exposed.
+
+name: telecom-monitoring
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: telecom-kafka
+    restart: unless-stopped
+    ports:
+      # host:container — loopback only
+      - "127.0.0.1:9092:9092"
+    environment:
+      CLUSTER_ID: "TelecomCapstone01Kraft"
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:29093"
+      KAFKA_LISTENERS: "INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:29093"
+      # Clients inside the compose network use kafka:19092; clients on the host use localhost:9092.
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:19092,EXTERNAL://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      # Single node: every internal topic must be RF=1.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_MIN_INSYNC_REPLICAS: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      # Topics are created explicitly by scripts/create_topics.sh so that the
+      # partition count (which fixes the cell_id -> partition mapping) is never
+      # decided by accident.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # Replay needs the raw log to survive: keep 7 days / 20 GiB per partition.
+      KAFKA_LOG_RETENTION_HOURS: "168"
+      KAFKA_LOG_RETENTION_BYTES: "21474836480"
+      KAFKA_MESSAGE_MAX_BYTES: "4194304"
+      # This VM has ~5 GiB RAM shared with other stacks.
+      KAFKA_HEAP_OPTS: "-Xmx768m -Xms768m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  kafka-data:
+    name: telecom-kafka-data
