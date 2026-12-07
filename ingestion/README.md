@@ -119,7 +119,7 @@ python3 -I verify_integrity.py dev
 python3 -I verify_integrity.py standard
 ```
 
-### 3b. `scripts/archive_raw.sh`. Raw archive for replay
+### 3b. `scripts/archive_raw.sh`. Verify and archive raw telecom data for replay
 
 The PDF says *"keep all raw data for Replay"*. Kafka keeps the data for 7 days; this
 archive keeps a copy that a mistake on the topic can't touch.
@@ -128,86 +128,23 @@ archive keeps a copy that a mistake on the topic can't touch.
 ./scripts/archive_raw.sh dev
 ./scripts/archive_raw.sh standard
 ```
+1. Select the dataset — Takes dev or standard as an argument and keeps their archives separate.
+2. Verify the source files — Checks their SHA-256 fingerprints against MANIFEST.json. If verification fails, the script stops before copying.
+3. Archive the files — Copies them to archive/raw/<dataset>/ by default. It skips identical files and replaces changed files using a temporary copy.
+4. Protect and check the archive — Marks archived files read-only to reduce accidental edits and writes SHA256SUMS so you can check them later.
 
-Line by line:
-
-```bash
-#!/usr/bin/env bash
-```
-Run with bash, wherever bash is installed.
-
-```bash
-set -Eeuo pipefail
-```
-The standard "safe bash" line:
-* `-e` stop on the first failing command
-* `-u` error on an undefined variable (catches typos like `$DATSET`)
-* `-o pipefail` a pipeline fails if **any** part fails, not only the last one
-* `-E` ERR traps also work inside functions
-
-```bash
-DATASET="${1:?usage: archive_raw.sh <dev|standard>}"
-```
-`$1` = first argument. `:?` means: if it's missing, print the message and exit.
-
-```bash
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-```
-The absolute path of the project, worked out from where the script is stored, so the
-script works from any current directory.
-
-```bash
-SRC="${ROOT}/data/${DATASET}"
-DEST="${TELECOM_ARCHIVE_DIR:-${ROOT}/archive/raw}/${DATASET}"
-```
-`:-` = default value. You can override the archive location with an env var.
-
-```bash
-log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
-```
-A small function that prints every message with a UTC timestamp.
-
-```bash
-[[ "${DATASET}" == "dev" || "${DATASET}" == "standard" ]] || { log "ERROR: ..."; exit 1; }
-[[ -d "${SRC}" ]] || { log "ERROR: ${SRC} not found"; exit 1; }
-```
-Input validation. `A || B` = run B only if A failed. **Exit code 1** = bad arguments.
-
-```bash
-python3 -I "${ROOT}/data/verify_integrity.py" "${SRC}" || { log "ERROR: integrity check failed"; exit 2; }
-```
-Never archive a corrupted file. **Exit code 2** = checksum mismatch.
-
-```bash
-for f in cdr.jsonl.gz cell_inventory.csv telemetry_optional.csv.gz quality_fixture.jsonl MANIFEST.json; do
-  if [[ -f "${DEST}/${f}" ]] && cmp -s "${SRC}/${f}" "${DEST}/${f}"; then
-    log "unchanged ${f}"
-  else
-    cp -p "${SRC}/${f}" "${DEST}/${f}.tmp" && mv "${DEST}/${f}.tmp" "${DEST}/${f}"
-  fi
-  chmod 0444 "${DEST}/${f}"
-done
-```
-* `cmp -s` compares two files byte by byte, silently. If they're the same, skip the copy (the script is **idempotent**: running it twice is safe).
-* `cp -p` keeps timestamps. Copying to `.tmp` and then `mv` is an **atomic** replace: a crash halfway never leaves a half-written file.
-* `chmod 0444` = read-only for everybody, so the archive can't be changed by mistake.
-
-```bash
-rm -f "${DEST}/SHA256SUMS"
-( cd "${DEST}" && sha256sum ./*.gz ./*.csv ./*.jsonl > SHA256SUMS && chmod 0444 SHA256SUMS )
-```
-Writes a checksum file for the archive. Later you can check it with
-`cd archive/raw/dev && sha256sum -c SHA256SUMS`.
+Purpose: Keep the original input available after Kafka’s 7-day retention window. The script prepares for replay; it does not send records back to Kafka.
 
 ---
 
 ## Step 4: `docker-compose.yml`. The Kafka broker
 
 ```bash
-docker pull apache/kafka:3.9.1     # download the image once (took a few minutes here)
-docker compose up -d               # start it in the background (-d = detached)
-docker inspect -f '{{.State.Health.Status}}' telecom-kafka   # starting -> healthy
-docker logs --tail 30 telecom-kafka                          # look for "Kafka Server started"
+sudo docker pull docker.arvancloud.ir/apache/kafka:3.9.1     # download the image once (took a few minutes here)
+sudo docker tag docker.arvancloud.ir/apache/kafka:3.9.1 apache/kafka:3.9.1
+sudo docker compose up -d               # start it in the background (-d = detached)
+sudo docker inspect -f '{{.State.Health.Status}}' telecom-kafka   # starting -> healthy
+sudo docker logs --tail 30 telecom-kafka                          # look for "Kafka Server started"
 ```
 
 The file, line by line:
@@ -293,7 +230,6 @@ Keep data for 7 days or 20 GiB per partition. This is what makes **replay** poss
 ```yaml
       KAFKA_HEAP_OPTS: "-Xmx768m -Xms768m"?
 ```
-JVM memory limit. Our machine is short on RAM.
 
 ```yaml
     volumes:
@@ -319,7 +255,7 @@ first 30 s don't count. Our scripts wait for `healthy` before doing anything.
 ## Step 5: Python environment
 
 ```bash
-cd /mnt/monitoring
+cd /home/admin/cdr-streaming-platform/ingestion
 python3 -m venv .venv                       # private Python environment in .venv/
 .venv/bin/pip install -r requirements.txt   # requirements.txt contains: confluent-kafka==2.6.1
 .venv/bin/python -c "import confluent_kafka; print(confluent_kafka.version())"
