@@ -1,0 +1,40 @@
+services:
+  spark-streaming-batch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INCLUDE_JARS: "0"
+    image: cdr-member2-streaming:local
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+    volumes:
+      # mount local outputs + optional data from host when available
+      - ./out:/app/streaming/out
+    command: ["python3", "-m", "streaming.src.main", "--dataset", "dev"]
+
+  # Example continuous/once Kafka job (requires host network + tunnel/Kafka reachability)
+  spark-streaming-kafka:
+    image: cdr-member2-streaming:local
+    profiles: ["kafka"]
+    working_dir: /app
+    network_mode: host
+    environment:
+      PYTHONPATH: /app
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      CDR_CHECKPOINT_ROOT: /tmp/cdr-checkpoints
+      CDR_STREAM_OUT: /tmp/cdr-stream-out
+    command:
+      [
+        "python3",
+        "-m",
+        "streaming.src.stream_job",
+        "--source",
+        "kafka",
+        "--dataset",
+        "dev",
+      ]

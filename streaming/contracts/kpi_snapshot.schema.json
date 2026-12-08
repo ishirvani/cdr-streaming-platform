@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDR KPI Snapshot (Member 2 -> Member 3)",
+  "type": "object",
+  "required": [
+    "cell_id",
+    "region_id",
+    "start_window",
+    "end_window",
+    "attempts",
+    "completed",
+    "dropped",
+    "failed",
+    "drop_rate",
+    "fail_rate",
+    "is_final"
+  ],
+  "properties": {
+    "cell_id": { "type": "string" },
+    "region_id": { "type": ["string", "null"] },
+    "start_window": { "type": "string" },
+    "end_window": { "type": "string" },
+    "attempts": { "type": "integer" },
+    "completed": { "type": "integer" },
+    "dropped": { "type": "integer" },
+    "failed": { "type": "integer" },
+    "drop_rate": { "type": ["number", "null"] },
+    "fail_rate": { "type": ["number", "null"] },
+    "is_final": { "type": "boolean" }
+  }
+}

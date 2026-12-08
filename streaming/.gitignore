@@ -1,0 +1,12 @@
+# local outputs / caches
+out/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# large binary jars (download via scripts/download_kafka_jars.py)
+jars/*.jar
+!jars/README.md
+
+# local env
+.env
