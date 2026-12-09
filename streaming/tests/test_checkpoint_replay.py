@@ -19,6 +19,7 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
 from streaming.src.spark_session import build_spark
+from streaming.tests._check import check
 
 SCHEMA = StructType(
     [
@@ -105,8 +106,8 @@ def main() -> None:
         run_once(spark, input_dir, out2, ckpt2)
         ids2 = read_ids(out2)
         print("REPLAY_IDS:", ids2)
-        print("REPLAY_OK:", ids1 == ids2 == ["P1", "P2"])
-        print("FRESH_CHECKPOINT:", ckpt2.exists() and ckpt1 != ckpt2)
+        check("REPLAY_OK", ids1 == ids2 == ["P1", "P2"])
+        check("FRESH_CHECKPOINT", ckpt2.exists() and ckpt1 != ckpt2)
 
     spark.stop()
 

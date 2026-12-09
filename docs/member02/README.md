@@ -1,25 +1,25 @@
-# Member 2 Progress — Realtime Streaming
+# Member 2 — Realtime Streaming (review fixes)
 
 **Branch:** `feature/streaming`  
 **Code path:** `streaming/`  
-**Date:** 2026-12-08  
-**Status:** STR-01..06 code complete — ready for review
+**Date:** 2026-12-09  
+**Status:** Review fixes applied — evidence refreshed (Kafka live pending tunnel)
 
-## What is done
-| Task | Result |
-|------|--------|
-| STR-01 Schema / source / checkpoint | Done |
-| STR-02 Quality + quarantine | Done |
-| STR-03 Dedup + fixture 1/1/3 | Done |
-| STR-04 Watermark + late data | Done |
-| STR-05 KPI + alerts (dev + standard) | Done |
-| STR-06 Restart / replay / stream_job | Done |
+## Review fixes summary
+1. Watermark-based `is_final` + unique `kpi/part-finalized.json`
+2. Alert stable `alert_id` + upsert `alerts/part-finalized.json`
+3. Late raw side-channel wired in `stream_job` → `late/_batches/`
+4. Kafka lineage kept through quarantine
+5. `failOnDataLoss` default true (`CDR_FAIL_ON_DATA_LOSS` / `--fail-on-data-loss`)
+6. Docker compose mounts data/out/checkpoints/jars; file-once smoke PASS
+7. Tests fail with exit code 1 via `streaming/tests/_check.py`
 
-## Files here
-- `CDR_Member_02_Progress_Report.html` — progress / acceptance report
-- `STATUS.md` — short status checklist
-- `Test_Evidence.csv` — test evidence index
+## Member 3 handoff
+Read **only**:
+- `streaming/out/<dataset>/kpi/part-finalized.json`
+- `streaming/out/<dataset>/alerts/part-finalized.json`
 
-## Note
-Screenshots and full local delivery package remain on the member machine (`Member02_Delivery/`).  
-Kafka SSH live screenshot is optional; text logs already exist.
+Do not aggregate `_batches/part-batch-*.json`.
+
+## Evidence folder
+See `Test_Evidence.csv` and `evidence/` for 2026-12-09 logs.

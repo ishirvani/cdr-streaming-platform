@@ -19,6 +19,8 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
+from streaming.tests._check import check
+
 
 SCHEMA = StructType(
     [
@@ -158,16 +160,13 @@ def main() -> None:
         flat_ids = [row.event_ids for row in result.collect()]
         all_ids = sorted({eid for ids in flat_ids for eid in ids})
         print("EVENT_IDS_IN_RESULT:", all_ids)
-        print("CONTAINS_E5_late_inside:", "E5" in all_ids)
-        print("CONTAINS_E6_late_outside:", "E6" in all_ids)
-        # E6 was injected but dropped by watermark => counted as late-outside drop.
+        check("CONTAINS_E5_late_inside", "E5" in all_ids)
+        check("CONTAINS_E6_late_outside_FALSE", "E6" not in all_ids)
         accepted_late_inside = 1 if "E5" in all_ids else 0
         late_outside_dropped = 1 if "E6" not in all_ids else 0
         print("LATE_INSIDE_ACCEPTED:", accepted_late_inside)
         print("LATE_OUTSIDE_DROPPED:", late_outside_dropped)
-        print(
-            "NOTE: E6 should typically be false (dropped by watermark); E5 may be true if still inside threshold."
-        )
+        check("STR04_WATERMARK_OK", accepted_late_inside == 1 and late_outside_dropped == 1)
 
         query.stop()
 

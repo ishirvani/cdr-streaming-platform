@@ -10,6 +10,7 @@ from pyspark.sql.types import StringType, StructField, StructType
 
 from streaming.src.dedup import dedup_streaming
 from streaming.src.spark_session import build_spark
+from streaming.tests._check import check
 
 SCHEMA = StructType(
     [
@@ -107,11 +108,11 @@ def main() -> None:
                     ids.append(json.loads(line)["event_id"])
         ids_sorted = sorted(ids)
         print("EMITTED_IDS:", ids_sorted)
-        print("UNIQUE_D1:", ids_sorted.count("D1") == 1)
-        print("HAS_D2:", "D2" in ids_sorted)
-        print("HAS_D3:", "D3" in ids_sorted)
-        print(
-            "STR03_STREAM_DEDUP_OK:",
+        check("UNIQUE_D1", ids_sorted.count("D1") == 1)
+        check("HAS_D2", "D2" in ids_sorted)
+        check("HAS_D3", "D3" in ids_sorted)
+        check(
+            "STR03_STREAM_DEDUP_OK",
             ids_sorted.count("D1") == 1 and "D2" in ids_sorted and "D3" in ids_sorted,
         )
 

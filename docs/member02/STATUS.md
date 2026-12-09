@@ -1,27 +1,31 @@
-# وضعیت نهایی عضو ۲
+# وضعیت نهایی عضو ۲ (پس از اصلاحات بازبینی)
 
-تاریخ: 2026-12-08  
+تاریخ: 2026-12-09  
 شاخه کد: `feature/streaming`  
+Commit: `74ac5d1`  
 Worktree: `C:\hadoop\cdr-member2-wt`
 
-## کد
-| STR | وضعیت |
+## حکم
+همهٔ ۸ ایراد ضروری بازبینی در کد اصلاح و تست شد.  
+گزارش تحویل با اسکرین: پکیج محلی `Member02_Delivery/01_Documentation/CDR_Member_02_Final_Report.html|.docx`
+
+## اصلاحات
+| ایراد | وضعیت |
 |---|---|
-| 01 | ✅ |
-| 02 | ✅ |
-| 03 | ✅ |
-| 04 | ✅ |
-| 05 | ✅ |
-| 06 | ✅ |
+| is_final مبتنی بر watermark | Done |
+| Snapshot یکتا KPI/Alert | Done |
+| Late raw در Job اصلی | Done |
+| Kafka lineage در quarantine | Done |
+| alert_id + upsert | Done |
+| failOnDataLoss پیش‌فرض true | Done |
+| Docker jars/data/checkpoint | Done |
+| تست‌ها با exit ≠ 0 | Done |
 
-Smoke لوکال (کارتری نهایی): quality/dedup/watermark/restart/replay/stream_job/main-dev = PASS
+## شواهد کلیدی
+- DEV: KPI=400 ALERT=3
+- STANDARD: KPI=20000 ALERT=6 (CELL0002 + CELL0004)
+- Late wired / no duplicate KPI / alert upsert / Docker file-once: PASS
+- Kafka live: نیاز به تونل SSH (پورت 9092)
 
-## اسکرین
-نام‌گذاری Dec-08 انجام شد. Kafka/SSH اسکرین گرفته نشد (لاگ متنی قبلی موجود).
-
-## گزارش
-`01_Documentation/CDR_Member_02_Final_Report.html`
-
-## باقی‌مانده عملیاتی
-1. ~~`git push -u origin feature/streaming`~~ — انجام شد (commit `3c1cf01` روی origin)
-2. اختیاری: یک‌بار تونل SSH + اسکرین Kafka (لاگ متنی از قبل موجود است)
+## Git
+Push روی `feature/streaming` — PR به `develop` (بدون push مستقیم به develop/main)

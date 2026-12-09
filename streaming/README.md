@@ -5,16 +5,16 @@ Owned path: `streaming/`
 
 ## What this module does
 
-Kafka/file CDR → quality/quarantine → watermark dedup → 1-minute KPI → alerts → snapshot sink (Member 3 handoff).
+Kafka/file CDR → quality/quarantine (with Kafka lineage) → late-raw side channel → watermark dedup → 1-minute KPI → alerts upsert → unique `part-finalized.json` for Member 3.
 
 | Task | Status |
 |---|---|
-| STR-01 Schema + Kafka/file source + metadata | Done |
-| STR-02 Quality + Quarantine | Done |
+| STR-01 Schema + Kafka/file source + failOnDataLoss | Done |
+| STR-02 Quality + Quarantine + Kafka lineage | Done |
 | STR-03 Dedup + Fixture 1/1/3 | Done |
-| STR-04 Window 1min + Watermark 3min + late helpers | Done |
-| STR-05 KPI + alerts (dev/standard) | Done |
-| STR-06 Checkpoint restart/replay + is_final + stream_job | Done |
+| STR-04 Window 1min + Watermark 3min + late raw path | Done |
+| STR-05 KPI + alerts (stable alert_id, upsert) | Done |
+| STR-06 Checkpoint + watermark `is_final` + unique snapshots | Done |
 
 ## Handoff from Member 1
 
@@ -23,12 +23,17 @@ Kafka/file CDR → quality/quarantine → watermark dedup → 1-minute KPI → a
 - Topics: `telecom.cdr.dev.v1`, `telecom.cdr.standard.v1`, `telecom.fixture.dev.v1`
 - Key: `cell_id`
 - `kafka.isolation.level=read_committed`
+- `failOnDataLoss` default **true** (`CDR_FAIL_ON_DATA_LOSS` / `--fail-on-data-loss`)
+  - On failure: stop job → inspect checkpoint under `CDR_CHECKPOINT_ROOT` → repair topic/offsets → replay with `--starting-offsets`
 
 ## Handoff to Member 3
 
-- Snapshots: `streaming/out/<dataset>/{kpi,alerts,quarantine}/`
-- Stream job finalized snapshot: `part-finalized.json`
-- Contract: `streaming/contracts/kpi_snapshot.schema.json`
+- **Read only:** `streaming/out/<dataset>/kpi/part-finalized.json` and `alerts/part-finalized.json`
+- Do **not** sum `kpi/_batches/part-batch-*.json` (intermediate updates)
+- Logical KPI key: `(cell_id, start_window)`; Alert key: `alert_id`
+- Contracts: `streaming/contracts/kpi_snapshot.schema.json`, `alert_snapshot.schema.json`
+- Late raw for backfill: `late/_batches/`
+- Quarantine keeps `raw_json`, `kafka_offset`, `kafka_partition`, `kafka_topic` when source is Kafka
 
 ## Local Windows setup
 
@@ -48,8 +53,8 @@ python streaming\scripts\download_kafka_jars.py
 ```bat
 python -m streaming.src.main --dataset dev
 python -m streaming.src.main --dataset standard
-python -m streaming.src.stream_job --source file --file-input C:\hadoop\cdr-input --dataset dev
-python -m streaming.src.stream_job --source kafka --dataset dev
+python -m streaming.src.stream_job --source file --file-input C:\hadoop\cdr-input --dataset dev --finalize-complete
+python -m streaming.src.stream_job --source kafka --dataset dev --fail-on-data-loss true
 ```
 
 ## Tests (no Kafka)
@@ -64,11 +69,18 @@ python streaming\tests\test_checkpoint_restart.py
 python streaming\tests\test_checkpoint_replay.py
 python streaming\tests\test_is_final_and_late_helpers.py
 python streaming\tests\test_stream_job_file_once.py
+python streaming\tests\test_kpi_no_duplicate_finalized.py
+python streaming\tests\test_alert_upsert_stable_id.py
+python streaming\tests\test_late_wired_in_stream_job.py
+python streaming\tests\test_kafka_lineage_in_quarantine.py
 ```
+
+Failed checks exit with code **1**.
 
 ## Tests (Kafka tunnel required)
 
 ```bat
+set CDR_FAIL_ON_DATA_LOSS=true
 python streaming\tests\test_kafka_read_dev.py
 python streaming\tests\test_kafka_stream_once.py
 python streaming\tests\test_kafka_fixture_quality.py
@@ -77,10 +89,16 @@ python streaming\tests\test_kafka_kpi_dev_sample.py
 
 ## Docker
 
+Prepare jars + sample input, then:
+
 ```bat
 cd streaming
+python scripts\download_kafka_jars.py
+mkdir input 2>nul
+REM copy a small JSON sample into streaming\input\ for file smoke
 docker compose build
 docker compose run --rm spark-streaming-batch
+docker compose run --rm spark-streaming-file
 ```
 
 Kafka profile (host network / tunnel):
@@ -89,8 +107,11 @@ Kafka profile (host network / tunnel):
 docker compose --profile kafka run --rm spark-streaming-kafka
 ```
 
+Volumes: `../ingestion/data`, `./out`, `./checkpoints`, `./jars`.
+
 ## Notes
 
 - Non-ASCII Windows project paths: jars stage under `C:\hadoop\spark-kafka-jars`
 - Checkpoints/outputs default: `C:\hadoop\cdr-checkpoints`, `C:\hadoop\cdr-stream-out`
 - Large jars are gitignored; download with `scripts/download_kafka_jars.py`
+- `is_final` uses watermark (max end_window − 3 minutes) unless `--finalize-complete`

@@ -3,9 +3,14 @@
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
+ALERT_TYPE = "HIGH_DROP_RATE_2_CONSECUTIVE_MIN"
+
 
 def detect_drop_alerts(kpi_df: DataFrame) -> DataFrame:
-    """Alert if drop_rate > 20 for 2 consecutive minutes with >=15 COMPLETED each."""
+    """Alert if drop_rate > 20 for 2 consecutive minutes with >=15 COMPLETED each.
+
+    Emits a stable alert_id for upsert/handoff to Member 3.
+    """
     eligible = kpi_df.filter(
         (F.col("drop_rate") > 20.0) & (F.col("completed") >= 15)
     )
@@ -24,16 +29,35 @@ def detect_drop_alerts(kpi_df: DataFrame) -> DataFrame:
         .filter(F.col("is_consecutive") == True)  # noqa: E712
     )
 
-    return flagged.select(
-        "cell_id",
-        "region_id",
-        "start_window",
-        "end_window",
-        "completed",
-        "dropped",
-        "failed",
-        "attempts",
-        "drop_rate",
-        "fail_rate",
-        F.lit("HIGH_DROP_RATE_2_CONSECUTIVE_MIN").alias("alert_type"),
+    alert_id = F.sha2(
+        F.concat_ws(
+            "|",
+            F.col("cell_id"),
+            F.col("start_window").cast("string"),
+            F.lit(ALERT_TYPE),
+        ),
+        256,
     )
+
+    cols = [
+        alert_id.alias("alert_id"),
+        F.col("cell_id"),
+        F.col("region_id"),
+        F.col("start_window"),
+        F.col("end_window"),
+        F.col("completed"),
+        F.col("dropped"),
+        F.col("failed"),
+        F.col("attempts"),
+        F.col("drop_rate"),
+        F.col("fail_rate"),
+        F.lit(ALERT_TYPE).alias("alert_type"),
+        F.col("prev_start").alias("first_triggered_at"),
+        F.col("start_window").alias("last_window_start"),
+    ]
+    if "is_final" in flagged.columns:
+        cols.append(F.col("is_final"))
+    else:
+        cols.append(F.lit(None).cast("boolean").alias("is_final"))
+
+    return flagged.select(*cols)
