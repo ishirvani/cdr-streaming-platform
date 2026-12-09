@@ -21,4 +21,5 @@ Worktree: `C:\hadoop\cdr-member2-wt`
 3. **Kafka:** Compose نفر اول (`ingestion/docker-compose.yml`) + produce DEV + `stream_job --source kafka` + restart همان checkpoint.
 
 ## Git
+Commit: `e51a37c`  
 Push روی `feature/streaming` — PR اصلاحی به `develop` (بدون push مستقیم به main/develop).
