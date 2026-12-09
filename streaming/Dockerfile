@@ -20,10 +20,10 @@ RUN pip3 install --no-cache-dir -r /app/streaming/requirements.txt
 # Project package layout: /app/streaming/...
 COPY . /app/streaming
 
-# Optional Kafka jars (build with --build-arg INCLUDE_JARS=1 after download)
-ARG INCLUDE_JARS=0
+# Kafka jars: default ON so kafka profile works; host can also mount ./jars
+ARG INCLUDE_JARS=1
 RUN if [ "$INCLUDE_JARS" = "1" ]; then \
-      python3 /app/streaming/scripts/download_kafka_jars.py || true; \
+      python3 /app/streaming/scripts/download_kafka_jars.py; \
     fi
 
 WORKDIR /app

@@ -18,6 +18,8 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType
 
+from streaming.tests._check import check
+
 SCHEMA = StructType(
     [
         StructField("event_id", StringType()),
@@ -127,9 +129,9 @@ def main() -> None:
         print("AFTER_NEW_FILE_IDS:", ids3)
         print("AFTER_NEW_FILE_COUNT:", len(ids3))
         print("FINAL_OK:", ids3 == ["R1", "R2", "R3"])
-        print("CHECKPOINT_DIR_EXISTS:", ckpt.exists())
-        print(
-            "STR06_OK:",
+        check("CHECKPOINT_DIR_EXISTS", ckpt.exists())
+        check(
+            "STR06_OK",
             ids1 == ["R1", "R2"]
             and ids2 == ["R1", "R2"]
             and ids3 == ["R1", "R2", "R3"]

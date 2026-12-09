@@ -15,6 +15,7 @@ from pyspark.sql.types import (
 
 from streaming.src.late_data import mark_windows_final, write_late_raw_snapshot
 from streaming.src.spark_session import build_spark
+from streaming.tests._check import check
 
 KPI_SCHEMA = StructType(
     [
@@ -83,8 +84,8 @@ def main() -> None:
     pairs = [(str(r.end_window), bool(r.is_final)) for r in rows]
     print("WITH_FRONTIER:", pairs)
     # Earlier window (00:01) is behind frontier => final; later (00:05) still open.
-    print("CLOSED_WINDOW_TRUE:", bool(rows[0].is_final) is True)
-    print("OPEN_WINDOW_FALSE:", bool(rows[1].is_final) is False)
+    check("CLOSED_WINDOW_TRUE", bool(rows[0].is_final) is True)
+    check("OPEN_WINDOW_FALSE", bool(rows[1].is_final) is False)
 
     late_schema = StructType(
         [
@@ -101,7 +102,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "late"
         write_late_raw_snapshot(late, str(out))
-        print("LATE_RAW_WRITTEN:", len(list(out.glob("*.json"))) == 1)
+        check("LATE_RAW_WRITTEN", len(list(out.glob("*.json"))) == 1)
 
     spark.stop()
 

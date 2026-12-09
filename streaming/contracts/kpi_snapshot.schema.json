@@ -26,6 +26,9 @@
     "failed": { "type": "integer" },
     "drop_rate": { "type": ["number", "null"] },
     "fail_rate": { "type": ["number", "null"] },
-    "is_final": { "type": "boolean" }
-  }
+    "is_final": { "type": "boolean" },
+    "batch_id": { "type": ["integer", "null"] },
+    "updated_at": { "type": ["string", "null"] }
+  },
+  "description": "Logical unique key for Member 3: (cell_id, start_window). Read only part-finalized.json (or part-current.json). Do not aggregate part-batch-* files."
 }

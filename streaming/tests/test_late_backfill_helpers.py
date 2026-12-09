@@ -11,6 +11,7 @@ from streaming.src.late_data import (
     write_late_raw_snapshot,
 )
 from streaming.src.spark_session import build_spark
+from streaming.tests._check import check
 
 
 def main() -> None:
@@ -50,13 +51,13 @@ def main() -> None:
     late_ids = sorted(r.event_id for r in late.collect())
     print("ON_TIME_OR_INSIDE:", on_ids)
     print("LATE_OUTSIDE:", late_ids)
-    print("CONTAINS_E6_ONLY_LATE:", late_ids == ["E6"])
-    print("KEEPS_E5:", on_ids == ["E5"])
+    check("CONTAINS_E6_ONLY_LATE", late_ids == ["E6"])
+    check("KEEPS_E5", on_ids == ["E5"])
 
     with tempfile.TemporaryDirectory(dir=r"C:\hadoop") as tmp:
         out = Path(tmp) / "late"
         write_late_raw_snapshot(late, str(out))
-        print("LATE_RAW_WRITTEN:", len(list(out.glob("*.json"))) == 1)
+        check("LATE_RAW_WRITTEN", len(list(out.glob("*.json"))) == 1)
 
     spark.stop()
 

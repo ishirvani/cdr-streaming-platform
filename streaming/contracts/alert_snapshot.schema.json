@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CDR Alert Snapshot (Member 2 -> Member 3)",
+  "type": "object",
+  "required": [
+    "alert_id",
+    "cell_id",
+    "start_window",
+    "end_window",
+    "alert_type",
+    "drop_rate"
+  ],
+  "properties": {
+    "alert_id": { "type": "string", "description": "Stable sha256(cell_id|start_window|alert_type)" },
+    "cell_id": { "type": "string" },
+    "region_id": { "type": ["string", "null"] },
+    "start_window": { "type": "string" },
+    "end_window": { "type": "string" },
+    "completed": { "type": "integer" },
+    "dropped": { "type": "integer" },
+    "failed": { "type": "integer" },
+    "attempts": { "type": "integer" },
+    "drop_rate": { "type": ["number", "null"] },
+    "fail_rate": { "type": ["number", "null"] },
+    "alert_type": { "type": "string" },
+    "first_triggered_at": { "type": ["string", "null"] },
+    "last_window_start": { "type": ["string", "null"] },
+    "is_final": { "type": ["boolean", "null"] },
+    "batch_id": { "type": ["integer", "null"] },
+    "updated_at": { "type": ["string", "null"] }
+  },
+  "description": "Upsert key: alert_id. Read only alerts/part-finalized.json."
+}

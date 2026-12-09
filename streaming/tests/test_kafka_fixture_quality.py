@@ -12,6 +12,7 @@ from streaming.src.dedup import drop_duplicate_event_ids
 from streaming.src.kafka_source import TOPIC_FIXTURE_DEV
 from streaming.src.quality import add_quality_flags, split_valid_and_quarantine
 from streaming.src.schema import CDR_SCHEMA
+from streaming.tests._check import check, expect_eq
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = str(ROOT / "ingestion" / "data" / "dev" / "cell_inventory.csv")
@@ -70,16 +71,18 @@ def main() -> None:
         valid_df, quarantine_df = split_valid_and_quarantine(flagged)
         unique_valid = drop_duplicate_event_ids(valid_df)
 
+        before = valid_df.count()
+        after = unique_valid.count()
+        dup = before - after
+        rejected = quarantine_df.count()
         print("INPUT_COUNT:", raw.count())
-        print("VALID_BEFORE_DEDUP:", valid_df.count())
-        print("DUPLICATE_REMOVED:", valid_df.count() - unique_valid.count())
-        print("VALID_UNIQUE:", unique_valid.count())
-        print("QUARANTINE_COUNT:", quarantine_df.count())
+        print("VALID_BEFORE_DEDUP:", before)
+        print("DUPLICATE_REMOVED:", dup)
+        print("VALID_UNIQUE:", after)
+        print("QUARANTINE_COUNT:", rejected)
         print(
             "SUMMARY: valid_unique={}, duplicate={}, rejected={}".format(
-                unique_valid.count(),
-                valid_df.count() - unique_valid.count(),
-                quarantine_df.count(),
+                after, dup, rejected
             )
         )
         print("UNIQUE_VALID_ROWS:")
@@ -88,6 +91,10 @@ def main() -> None:
         )
         print("QUARANTINE_REASONS:")
         quarantine_df.select("event_id", "reject_reason").show(truncate=False)
+        expect_eq("VALID_UNIQUE_OK", after, 1)
+        expect_eq("DUPLICATE_OK", dup, 1)
+        expect_eq("REJECTED_OK", rejected, 3)
+        check("KAFKA_FIXTURE_1_1_3_OK", after == 1 and dup == 1 and rejected == 3)
 
     spark.stop()
 

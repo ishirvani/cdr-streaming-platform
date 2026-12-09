@@ -1,5 +1,7 @@
 """Kafka / file source for Member 2 streaming (STR-01)."""
 
+import os
+
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -11,6 +13,13 @@ TOPIC_CDR_DEV = "telecom.cdr.dev.v1"
 TOPIC_CDR_STANDARD = "telecom.cdr.standard.v1"
 TOPIC_FIXTURE_DEV = "telecom.fixture.dev.v1"
 TOPIC_FIXTURE_STANDARD = "telecom.fixture.standard.v1"
+
+# Default true: fail the job on offset gaps / data loss. Override via env for labs.
+DEFAULT_FAIL_ON_DATA_LOSS = os.environ.get("CDR_FAIL_ON_DATA_LOSS", "true").lower() in (
+    "1",
+    "true",
+    "yes",
+)
 
 
 def topic_for(dataset: str, source: str = "cdr") -> str:
@@ -57,8 +66,11 @@ def read_cdr_batch_from_kafka(
     topic: str,
     starting_offsets: str = "earliest",
     ending_offsets: str = "latest",
+    fail_on_data_loss: bool | None = None,
 ) -> DataFrame:
     """Batch Kafka read (useful for STR-01 evidence and offline checks)."""
+    if fail_on_data_loss is None:
+        fail_on_data_loss = DEFAULT_FAIL_ON_DATA_LOSS
     raw = (
         spark.read.format("kafka")
         .option("kafka.bootstrap.servers", bootstrap)
@@ -66,6 +78,7 @@ def read_cdr_batch_from_kafka(
         .option("startingOffsets", starting_offsets)
         .option("endingOffsets", ending_offsets)
         .option("kafka.isolation.level", "read_committed")
+        .option("failOnDataLoss", str(fail_on_data_loss).lower())
         .load()
     )
     return _parse_kafka_cdr(raw)
@@ -76,15 +89,23 @@ def read_cdr_stream_from_kafka(
     bootstrap: str,
     topic: str,
     starting_offsets: str = "earliest",
+    fail_on_data_loss: bool | None = None,
 ) -> DataFrame:
     """Spark Structured Streaming source. Requires kafka jars on classpath."""
+    if fail_on_data_loss is None:
+        fail_on_data_loss = DEFAULT_FAIL_ON_DATA_LOSS
+    print(
+        "KAFKA_FAIL_ON_DATA_LOSS:",
+        fail_on_data_loss,
+        "(set CDR_FAIL_ON_DATA_LOSS=false to tolerate offset gaps)",
+    )
     raw = (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", bootstrap)
         .option("subscribe", topic)
         .option("startingOffsets", starting_offsets)
         .option("kafka.isolation.level", "read_committed")
-        .option("failOnDataLoss", "false")
+        .option("failOnDataLoss", str(fail_on_data_loss).lower())
         .load()
     )
     return _parse_kafka_cdr(raw)
