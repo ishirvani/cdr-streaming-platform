@@ -77,15 +77,31 @@ python streaming\tests\test_kafka_lineage_in_quarantine.py
 
 Failed checks exit with code **1**.
 
-## Tests (Kafka tunnel required)
+## Final review tests (STR-04 / STR-06)
 
 ```bat
+python streaming\tests\test_late_multibatch_watermark.py
+python streaming\tests\test_late_wired_in_stream_job.py
+python streaming\tests\test_atomic_snapshot_crash.py
+```
+
+## Tests (Kafka — local Member-1 compose or SSH tunnel)
+
+```bat
+cd ingestion
+docker compose up -d
+REM create topics + produce DEV sample (PowerShell):
+powershell -File ..\streaming\scripts\bootstrap_local_kafka.ps1
+powershell -File ..\streaming\scripts\produce_dev_via_docker.ps1 500
+
 set CDR_FAIL_ON_DATA_LOSS=true
+python streaming\tests\test_kafka_live_local.py
 python streaming\tests\test_kafka_read_dev.py
 python streaming\tests\test_kafka_stream_once.py
-python streaming\tests\test_kafka_fixture_quality.py
-python streaming\tests\test_kafka_kpi_dev_sample.py
 ```
+
+Late data uses **persistent Spark-style watermark** (`late/watermark_state.json`), not max-inside-batch.  
+Snapshots use **atomic temp + os.replace** for `part-current.json`.
 
 ## Docker
 

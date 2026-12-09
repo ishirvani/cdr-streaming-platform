@@ -1,0 +1,103 @@
+{
+  "bootstrap": "127.0.0.1:9092",
+  "topic": "telecom.cdr.dev.v1",
+  "end_offsets": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 340,
+    "4": 160,
+    "5": 0
+  },
+  "spark_batch_count": 500,
+  "samples": [
+    {
+      "kafka_topic": "telecom.cdr.dev.v1",
+      "kafka_partition": 3,
+      "kafka_offset": 0,
+      "kafka_timestamp": "2026-12-09 16:18:10.563000",
+      "kafka_key": null,
+      "raw_json": "{\"event_id\":\"C000001423\",\"subscriber_id\":\"S000001991\",\"cell_id\":\"CELL0003\",\"start_ts\":\"2026-01-01T00:01:43Z\",\"end_ts\":\"2026-01-01T00:02:42Z\",\"outcome\":\"COMPLETED\",\"schema_version\":1}",
+      "event_id": "C000001423",
+      "subscriber_id": "S000001991",
+      "cell_id": "CELL0003",
+      "start_ts": "2026-01-01T00:01:43Z",
+      "end_ts": "2026-01-01T00:02:42Z",
+      "outcome": "COMPLETED",
+      "schema_version": 1
+    },
+    {
+      "kafka_topic": "telecom.cdr.dev.v1",
+      "kafka_partition": 3,
+      "kafka_offset": 1,
+      "kafka_timestamp": "2026-12-09 16:18:10.573000",
+      "kafka_key": null,
+      "raw_json": "{\"event_id\":\"C000001052\",\"subscriber_id\":\"S000000508\",\"cell_id\":\"CELL0012\",\"start_ts\":\"2025-12-31T23:59:42Z\",\"end_ts\":\"2026-01-01T00:02:31Z\",\"outcome\":\"COMPLETED\",\"schema_version\":1}",
+      "event_id": "C000001052",
+      "subscriber_id": "S000000508",
+      "cell_id": "CELL0012",
+      "start_ts": "2025-12-31T23:59:42Z",
+      "end_ts": "2026-01-01T00:02:31Z",
+      "outcome": "COMPLETED",
+      "schema_version": 1
+    },
+    {
+      "kafka_topic": "telecom.cdr.dev.v1",
+      "kafka_partition": 3,
+      "kafka_offset": 2,
+      "kafka_timestamp": "2026-12-09 16:18:10.574000",
+      "kafka_key": null,
+      "raw_json": "{\"event_id\":\"C000000237\",\"subscriber_id\":\"S000000258\",\"cell_id\":\"CELL0017\",\"start_ts\":\"2025-12-31T23:58:54Z\",\"end_ts\":\"2026-01-01T00:00:56Z\",\"outcome\":\"COMPLETED\",\"schema_version\":1}",
+      "event_id": "C000000237",
+      "subscriber_id": "S000000258",
+      "cell_id": "CELL0017",
+      "start_ts": "2025-12-31T23:58:54Z",
+      "end_ts": "2026-01-01T00:00:56Z",
+      "outcome": "COMPLETED",
+      "schema_version": 1
+    },
+    {
+      "kafka_topic": "telecom.cdr.dev.v1",
+      "kafka_partition": 3,
+      "kafka_offset": 3,
+      "kafka_timestamp": "2026-12-09 16:18:10.574000",
+      "kafka_key": null,
+      "raw_json": "{\"event_id\":\"C000000958\",\"subscriber_id\":\"S000001365\",\"cell_id\":\"CELL0018\",\"start_ts\":\"2025-12-31T23:59:19Z\",\"end_ts\":\"2026-01-01T00:01:57Z\",\"outcome\":\"COMPLETED\",\"schema_version\":1}",
+      "event_id": "C000000958",
+      "subscriber_id": "S000001365",
+      "cell_id": "CELL0018",
+      "start_ts": "2025-12-31T23:59:19Z",
+      "end_ts": "2026-01-01T00:01:57Z",
+      "outcome": "COMPLETED",
+      "schema_version": 1
+    },
+    {
+      "kafka_topic": "telecom.cdr.dev.v1",
+      "kafka_partition": 3,
+      "kafka_offset": 4,
+      "kafka_timestamp": "2026-12-09 16:18:10.574000",
+      "kafka_key": null,
+      "raw_json": "{\"event_id\":\"C000001139\",\"subscriber_id\":\"S000000999\",\"cell_id\":\"CELL0019\",\"start_ts\":\"2026-01-01T00:01:34Z\",\"end_ts\":\"2026-01-01T00:02:58Z\",\"outcome\":\"COMPLETED\",\"schema_version\":1}",
+      "event_id": "C000001139",
+      "subscriber_id": "S000000999",
+      "cell_id": "CELL0019",
+      "start_ts": "2026-01-01T00:01:34Z",
+      "end_ts": "2026-01-01T00:02:58Z",
+      "outcome": "COMPLETED",
+      "schema_version": 1
+    }
+  ],
+  "run1_kpi": 80,
+  "run1_alerts": 0,
+  "run2_kpi": 80,
+  "checkpoint": "C:\\hadoop\\tmp_8qoa9ph\\ckpt\\dev-kafka",
+  "end_offsets_after": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 340,
+    "4": 160,
+    "5": 0
+  },
+  "no_double_count": true
+}
