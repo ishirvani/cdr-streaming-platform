@@ -1,31 +1,24 @@
-# وضعیت نهایی عضو ۲ (پس از اصلاحات بازبینی)
+# وضعیت نهایی عضو ۲ (پس از اصلاحات تأیید نهایی)
 
 تاریخ: 2026-12-09  
 شاخه کد: `feature/streaming`  
-Commit: `74ac5d1`  
-Worktree: `C:\hadoop\cdr-member2-wt`
+Worktree: `C:\hadoop\cdr-member2-wt`  
+اسکرین: `docs/member02/evidence/screenshots/`
 
 ## حکم
-همهٔ ۸ ایراد ضروری بازبینی در کد اصلاح و تست شد.  
-گزارش تحویل با اسکرین: پکیج محلی `Member02_Delivery/01_Documentation/CDR_Member_02_Final_Report.html|.docx`
+سه مورد باقی‌ماندهٔ بازبینی نهایی (STR-04 Late Watermark، STR-06 Atomic Snapshot، STR-01/06 Kafka زنده) در کد و تست پیاده‌سازی شد.
 
-## اصلاحات
-| ایراد | وضعیت |
-|---|---|
-| is_final مبتنی بر watermark | Done |
-| Snapshot یکتا KPI/Alert | Done |
-| Late raw در Job اصلی | Done |
-| Kafka lineage در quarantine | Done |
-| alert_id + upsert | Done |
-| failOnDataLoss پیش‌فرض true | Done |
-| Docker jars/data/checkpoint | Done |
-| تست‌ها با exit ≠ 0 | Done |
+## اصلاحات تأیید نهایی
+| مورد | وضعیت | شواهد |
+|---|---|---|
+| STR-04 Late Data با Watermark پایدار بین Micro-batch | Done | `evidence/STR04_late_multibatch_watermark.txt` + late wired job |
+| STR-06 نوشتن اتمیک Snapshot (temp + replace) | Done | `evidence/STR06_atomic_snapshot_crash.txt` |
+| STR-01/06 Kafka زنده + Offset/Lag + Restart | Done | `evidence/STR01_STR06_kafka_live_local.json` + log |
 
-## شواهد کلیدی
-- DEV: KPI=400 ALERT=3
-- STANDARD: KPI=20000 ALERT=6 (CELL0002 + CELL0004)
-- Late wired / no duplicate KPI / alert upsert / Docker file-once: PASS
-- Kafka live: نیاز به تونل SSH (پورت 9092)
+## جزئیات فنی
+1. **Late Data:** `PersistentWatermark` frontier را بین batchها نگه می‌دارد (`max_event_time − 3min`)؛ خروجی پذیرفته/رد در `late/_accepted` و `late/_batches`.
+2. **Snapshot:** `atomic_write_json_lines` با فایل موقت + `os.replace`؛ crash روی `.tmp` فایل `part-current.json` را خراب نمی‌کند.
+3. **Kafka:** Compose نفر اول (`ingestion/docker-compose.yml`) + produce DEV + `stream_job --source kafka` + restart همان checkpoint.
 
 ## Git
-Push روی `feature/streaming` — PR به `develop` (بدون push مستقیم به develop/main)
+Push روی `feature/streaming` — PR اصلاحی به `develop` (بدون push مستقیم به main/develop).

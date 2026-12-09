@@ -67,12 +67,18 @@ def kafka_jars_path() -> str:
 def build_spark(app_name: str, with_kafka: bool = False) -> SparkSession:
     ensure_hadoop_home()
     ensure_pyspark_python()
+    # Keep event-time math stable on Windows local TZ (e.g. +03:30).
+    os.environ.setdefault("TZ", "UTC")
     builder = (
         SparkSession.builder.appName(app_name)
         .master("local[*]")
         .config("spark.sql.shuffle.partitions", "4")
         .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.driver.extraJavaOptions", "-Duser.timezone=UTC")
+        .config("spark.executor.extraJavaOptions", "-Duser.timezone=UTC")
     )
     if with_kafka:
         builder = builder.config("spark.jars", kafka_jars_path())
-    return builder.getOrCreate()
+    spark = builder.getOrCreate()
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
+    return spark

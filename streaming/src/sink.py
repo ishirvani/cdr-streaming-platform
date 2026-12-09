@@ -1,12 +1,44 @@
 """Snapshot sink helpers for Member 3 handoff (STR-06).
 
 Windows-safe writers: avoid Spark write.json which needs winutils/HADOOP_HOME.
+Atomic replace protects part-current.json against crash mid-write.
 """
 
+from __future__ import annotations
+
 import json
+import os
 from pathlib import Path
 
 from pyspark.sql import DataFrame
+
+
+def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    """Write via temp file then os.replace (atomic on Windows NTFS and POSIX)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding=encoding, newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def atomic_write_json_lines(rows: list[dict], path: Path) -> None:
+    """Atomically write JSONL snapshot (temp + replace)."""
+    lines = [
+        json.dumps(row, ensure_ascii=False, default=str) for row in rows
+    ]
+    payload = ("\n".join(lines) + ("\n" if lines else ""))
+    atomic_write_text(Path(path), payload)
 
 
 def write_json_lines(df: DataFrame, output_path: str) -> None:
@@ -15,10 +47,7 @@ def write_json_lines(df: DataFrame, output_path: str) -> None:
     target = out / "part-0000.json"
 
     rows = [row.asDict(recursive=True) for row in df.collect()]
-    with target.open("w", encoding="utf-8") as f:
-        for row in rows:
-            # Convert non-JSON-native values (e.g. datetime) via default=str
-            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    atomic_write_json_lines(rows, target)
 
 
 def write_kpi_snapshot(kpi_df: DataFrame, output_path: str) -> None:

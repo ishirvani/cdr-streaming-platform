@@ -26,11 +26,13 @@ from streaming.src.kafka_source import (
 from streaming.src.kpi import aggregate_cell_minute_kpi_streaming
 from streaming.src.late_data import (
     DEFAULT_WATERMARK_SECONDS,
+    PersistentWatermark,
     mark_windows_final,
-    split_on_time_and_late,
+    split_on_persistent_watermark,
 )
 from streaming.src.quality import add_quality_flags, split_valid_and_quarantine
 from streaming.src.schema import CDR_SCHEMA
+from streaming.src.sink import atomic_write_json_lines
 from streaming.src.spark_session import build_spark
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -116,10 +118,8 @@ def _now_iso() -> str:
 
 
 def _write_json_rows(rows: list[dict], target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    """Atomic JSONL write (temp + os.replace) — safe under crash mid-write."""
+    atomic_write_json_lines(rows, Path(target))
 
 
 def _write_batch_json(df: DataFrame, path: Path, batch_id: int, label: str) -> int:
@@ -361,7 +361,12 @@ def _read_source(
 
     if file_input is None:
         raise ValueError("--file-input is required when --source file")
-    raw = spark.readStream.schema(CDR_SCHEMA).json(_ascii_path(file_input))
+    # maxFilesPerTrigger=1 => real multi micro-batch watermark advancement (STR-04).
+    raw = (
+        spark.readStream.schema(CDR_SCHEMA)
+        .option("maxFilesPerTrigger", "1")
+        .json(_ascii_path(file_input))
+    )
     return raw, str(file_input)
 
 
@@ -406,6 +411,7 @@ def run_stream(
     for name in ("quarantine", "kpi", "alerts", "late"):
         (out_dir / name).mkdir(parents=True, exist_ok=True)
         (out_dir / name / "_batches").mkdir(parents=True, exist_ok=True)
+    (out_dir / "late" / "_accepted").mkdir(parents=True, exist_ok=True)
 
     def _quarantine_batch(batch: DataFrame, batch_id: int) -> None:
         _log_kafka_offsets(batch, batch_id, "QUARANTINE")
@@ -420,20 +426,34 @@ def run_stream(
 
     valid_timed = valid_df.withColumn("event_time", F.col("parsed_end_ts"))
 
+    # Cross-batch Spark-style watermark state (not max-inside-batch).
+    wm_state_path = out_dir / "late" / "watermark_state.json"
+    persistent_wm = PersistentWatermark(
+        wm_state_path, watermark_seconds=DEFAULT_WATERMARK_SECONDS
+    )
+
     def _late_batch(batch_df: DataFrame, batch_id: int) -> None:
-        """Persist raw late-outside rows before watermark drops them (STR-04)."""
+        """Persist late-outside rows using persistent Spark watermark (STR-04)."""
         if _is_empty(batch_df):
             print(f"LATE_BATCH {batch_id}: empty")
             return
         _log_kafka_offsets(batch_df, batch_id, "LATE_SRC")
-        on_time, late_outside = split_on_time_and_late(
-            batch_df, event_time_col="event_time"
+        on_time, late_outside, stats = split_on_persistent_watermark(
+            batch_df, persistent_wm, event_time_col="event_time"
         )
         late_n = _write_batch_json(
             late_outside, out_dir / "late" / "_batches", batch_id, "LATE"
         )
-        on_time_n = on_time.count()
-        print(f"LATE_SPLIT batch={batch_id} on_time={on_time_n} late_outside={late_n}")
+        # Accepted side-channel evidence (on-time / late-inside)
+        accepted_n = _write_batch_json(
+            on_time, out_dir / "late" / "_accepted", batch_id, "ACCEPTED"
+        )
+        print(
+            f"LATE_SPLIT batch={batch_id} on_time={accepted_n} late_outside={late_n} "
+            f"frontier_before={stats['frontier_before']} "
+            f"batch_max={stats['batch_max_event_time']} "
+            f"frontier_after={stats['frontier_after']}"
+        )
 
     late_writer = (
         valid_timed.writeStream.outputMode("append")
