@@ -1,0 +1,52 @@
+name: CDR Audit Preflight
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  preflight:
+    runs-on: [self-hosted, Linux, X64, cdr-audit]
+    timeout-minutes: 2
+
+    steps:
+      - name: Check audit readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          hostname
+          whoami
+          test "$(id -u)" = 1003
+
+          python3 - <<'PY'
+          import os
+          import socket
+
+          paths = {
+              "FIXED_PRODUCER": "/home/admin/cdr-member01-fix/ingestion/ingestion/producer.py",
+              "DEV_DATASET": "/home/admin/cdr-streaming-platform/ingestion/data/dev/cdr.jsonl.gz",
+              "PYTHON_VENV": "/home/admin/cdr-streaming-platform/ingestion/.venv/bin/python",
+              "AUDIT_EVIDENCE": "/home/admin/cdr-audit-member01",
+          }
+
+          print("===== FILE ACCESS AUDIT =====")
+
+          for name, path in paths.items():
+              print(name, "READABLE" if os.access(path, os.R_OK) else "UNAVAILABLE")
+
+          print("===== NETWORK AUDIT =====")
+
+          for port, expected in [(9092, False), (19094, True)]:
+              try:
+                  with socket.create_connection(("127.0.0.1", port), timeout=3):
+                      reachable = True
+              except OSError:
+                  reachable = False
+
+              print("PORT", port, "REACHABLE" if reachable else "BLOCKED")
+              assert reachable == expected
+
+          print("NETWORK PREFLIGHT: PASS")
+          print("FILE ACCESS INVENTORY: COMPLETE")
+          PY
