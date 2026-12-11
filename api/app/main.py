@@ -126,7 +126,9 @@ def get_kpis(
 
     return KPIResponse(
         data_source="mock", is_mock=True, data_status="provisional",
-        window_start_utc=from_utc, window_end_utc=to_utc, items=items,
+        window_start_utc=from_utc.astimezone(timezone.utc) if from_utc is not None else None,
+        window_end_utc=to_utc.astimezone(timezone.utc) if to_utc is not None else None,
+        items=items,
     )
 
 
