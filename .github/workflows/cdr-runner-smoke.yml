@@ -1,0 +1,19 @@
+name: CDR Runner Smoke Test
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  runner-test:
+    runs-on: [self-hosted, Linux, X64, cdr-audit]
+    timeout-minutes: 2
+    steps:
+      - name: Verify Runner identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          hostname
+          whoami
+          id
+          test "$(whoami)" = "cdr-stream-runner"
+          test "$(id -u)" = "1003"
+          echo "RUNNER EXECUTION: PASS"
