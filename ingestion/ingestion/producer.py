@@ -19,6 +19,7 @@ Guarantees
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -30,7 +31,7 @@ import uuid
 from pathlib import Path
 from typing import Iterator
 
-from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ingestion.config import (  # noqa: E402
@@ -70,8 +71,9 @@ def extract_key(line: bytes, source: str, header_cols: list[str] | None) -> byte
         if header_cols is None:  # JSON Lines
             cell = json.loads(line).get("cell_id")
         else:  # CSV: cell_id is a header column
-            cell = line.decode("utf-8").split(",")[header_cols.index("cell_id")]
-    except (ValueError, AttributeError, IndexError, UnicodeDecodeError):
+            fields = next(csv.reader([line.decode("utf-8")], strict=True))
+            cell = fields[header_cols.index("cell_id")]
+    except (ValueError, AttributeError, IndexError, UnicodeDecodeError, csv.Error, StopIteration):
         cell = None
     return str(cell if cell not in (None, "") else "__unkeyed__").encode()
 
@@ -99,51 +101,95 @@ class TokenBucket:
 
 
 def read_checkpoint(ckpt_key: str) -> int:
-    """Last committed line number for this (dataset, source, file sha) or 0.
-
-    Reads the whole compacted checkpoint topic with read_committed, so a
-    checkpoint from an aborted transaction is never used.
-    """
+    """Read committed checkpoints or fail safely."""
     c = Consumer({
         "bootstrap.servers": BOOTSTRAP,
         "group.id": f"ckpt-reader-{uuid.uuid4()}",
         "enable.auto.commit": False,
         "isolation.level": "read_committed",
         "auto.offset.reset": "earliest",
+        "enable.partition.eof": True,
     })
+
     try:
-        md = c.list_topics(checkpoint_topic(), timeout=10)
-        parts = md.topics[checkpoint_topic()].partitions
-        tps = [TopicPartition(checkpoint_topic(), p, 0) for p in parts]
+        topic = checkpoint_topic()
+        md = c.list_topics(topic, timeout=10)
+        tm = md.topics.get(topic)
+
+        if tm is None or tm.error is not None:
+            raise RuntimeError("Checkpoint metadata unavailable")
+
+        parts = tm.partitions
+
+        if len(parts) != 1:
+            raise RuntimeError(
+                "Expected one checkpoint partition"
+            )
+
         ends = {}
-        for tp in tps:
-            _, hi = c.get_watermark_offsets(tp, timeout=10)
-            ends[tp.partition] = hi
-        c.assign(tps)
+        assignments = []
+        pending = set()
         last = 0
-        pending = {p for p, hi in ends.items() if hi > 0}
-        deadline = time.time() + 30
-        idle = 0
-        while pending and time.time() < deadline:
+
+        for part in parts:
+            tp = TopicPartition(topic, part)
+            low, high = c.get_watermark_offsets(
+                tp, timeout=10
+            )
+
+            ends[part] = high
+            assignments.append(
+                TopicPartition(topic, part, low)
+            )
+
+            if low < high:
+                pending.add(part)
+
+        c.assign(assignments)
+        deadline = time.monotonic() + 30
+
+        while pending:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    "Incomplete checkpoint scan"
+                )
+
             m = c.poll(1.0)
-            if m is None or m.error():
-                # With read_committed the last offsets may be transaction markers
-                # or aborted records that are never delivered: stop at the end
-                # offset, or after a few idle polls.
-                idle += 1
-                for p in list(pending):
-                    pos = c.position([TopicPartition(checkpoint_topic(), p)])[0].offset
-                    if pos >= ends[p] - 1 or idle >= 5:
-                        pending.discard(p)
+
+            if m is None:
                 continue
-            idle = 0
-            if m.key() and m.key().decode() == ckpt_key and m.value():
-                last = json.loads(m.value())["line"]
-            if m.offset() >= ends[m.partition()] - 1:
+
+            if m.error():
+                if m.error().code() == KafkaError._PARTITION_EOF:
+                    if m.offset() >= ends[m.partition()]:
+                        pending.discard(m.partition())
+                    continue
+
+                raise KafkaException(m.error())
+
+            if m.offset() >= ends[m.partition()]:
                 pending.discard(m.partition())
+                continue
+
+            if m.key() == ckpt_key.encode():
+                if m.value() is None:
+                    raise RuntimeError("Checkpoint tombstone")
+
+                line = json.loads(m.value())["line"]
+
+                if type(line) is not int or line < 0:
+                    raise RuntimeError("Invalid checkpoint line")
+
+                last = line
+
+            if m.offset() + 1 >= ends[m.partition()]:
+                pending.discard(m.partition())
+
         return last
+
     finally:
         c.close()
+
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -160,10 +206,6 @@ def run(args: argparse.Namespace) -> dict:
         raise SystemExit(f"checksum mismatch for {path}: refusing to publish")
     ckpt_key = f"{args.dataset}:{args.source}:{file_sha[:16]}"
 
-    start_line = 0 if args.from_scratch else read_checkpoint(ckpt_key)
-    log.info("topic=%s file=%s sha256=%s resume_after_line=%d rate=%s",
-             topic, path, file_sha, start_line, args.rate or "unlimited")
-
     producer = Producer({
         "bootstrap.servers": BOOTSTRAP,
         # Stable id per (dataset, source): after a crash the new instance fences
@@ -179,6 +221,11 @@ def run(args: argparse.Namespace) -> dict:
     })
     producer.init_transactions(30)
 
+    start_line = 0 if args.from_scratch else read_checkpoint(ckpt_key)
+    log.info("topic=%s file=%s sha256=%s resume_after_line=%d rate=%s",
+             topic, path, file_sha, start_line, args.rate or "unlimited")
+
+
     bucket = TokenBucket(args.rate)
     header_cols: list[str] | None = None
     stats = {"read": 0, "sent": 0, "skipped_resume": 0, "delivery_errors": 0, "unkeyed": 0}
@@ -190,21 +237,25 @@ def run(args: argparse.Namespace) -> dict:
             delivery_errors.append(str(err))
 
     def commit(line_no: int) -> None:
+        nonlocal last_committed_line
         producer.produce(
             checkpoint_topic(), key=ckpt_key.encode(),
             value=json.dumps({"line": line_no, "topic": topic, "sha256": file_sha,
                               "ts": time.time()}).encode())
         producer.commit_transaction(60)
+        last_committed_line = line_no
         if delivery_errors:
             raise KafkaException(f"delivery failed: {delivery_errors[:3]}")
 
     t0 = time.monotonic()
     line_no = 0
+    last_sent_line = start_line
+    last_committed_line = start_line
     in_txn = 0
     lines = open_lines(path)
     if src.has_header:
         header_line = next(lines)
-        header_cols = header_line.decode().split(",")
+        header_cols = next(csv.reader([header_line.decode("utf-8")], strict=True))
     base_headers = [("dataset", args.dataset.encode()), ("source_file", src.filename.encode()),
                     ("source_sha256", file_sha.encode()), ("schema_tag", b"v1")]
     if header_cols:
@@ -234,9 +285,10 @@ def run(args: argparse.Namespace) -> dict:
                     producer.poll(0.5)
             producer.poll(0)
             stats["sent"] += 1
+            last_sent_line = line_no
             in_txn += 1
             if in_txn >= args.txn_size:
-                commit(line_no)
+                commit(last_sent_line)
                 txn_open = False
                 in_txn = 0
                 if stats["sent"] % (args.txn_size * 20) == 0:
@@ -258,7 +310,7 @@ def run(args: argparse.Namespace) -> dict:
         # records, else abort the empty one so no marker is left dangling.
         if txn_open:
             if in_txn:
-                commit(line_no)
+                commit(last_sent_line)
             else:
                 producer.abort_transaction(30)
             txn_open = False
@@ -277,7 +329,7 @@ def run(args: argparse.Namespace) -> dict:
         "dataset": args.dataset, "source": args.source, "topic": topic, "file": str(path),
         "sha256": file_sha, "sha256_matches_manifest": expected_sha == file_sha,
         "expected_rows": expected, "rows_in_file_seen": stats["read"], **stats,
-        "resumed_from_line": start_line, "last_committed_line": line_no,
+        "resumed_from_line": start_line, "last_committed_line": last_committed_line,
         "elapsed_s": round(elapsed, 3),
         "throughput_msg_s": round(stats["sent"] / elapsed, 1) if elapsed else None,
         "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
