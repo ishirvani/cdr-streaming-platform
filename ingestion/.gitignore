@@ -1,0 +1,23 @@
+# Large data files and checksummed datasets must never enter git.
+data/dev/
+data/standard/
+generated_*/
+*.gz
+*.zip
+*.parquet
+
+# Local state
+.venv/
+__pycache__/
+*.pyc
+state/
+logs/
+out/
+
+# Secrets
+.env
+*.env
+!*.env.example
+secrets/
+*.pem
+*.key
