@@ -1,0 +1,171 @@
+name: CDR Member01 Recovery Verification
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: [self-hosted, Linux, X64, cdr-audit]
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify committed recovery data
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test "$(id -u)" = 1003
+
+          cd /home/cdr-stream-runner/cdr-audit
+
+          test "$(git hash-object ingestion/producer.py)" = \
+            "e7014fff5c6d6242cd663969e276aaa2591fc17b"
+
+          export KAFKA_BOOTSTRAP=127.0.0.1:19094
+          export TELECOM_DATA_DIR="$PWD/data"
+          export TELECOM_LOG_DIR="$PWD/logs"
+
+          .venv/bin/python - <<'PY'
+          import gzip
+          import hashlib
+          import json
+          import time
+          import uuid
+          from collections import Counter
+          from confluent_kafka import Consumer, TopicPartition, KafkaError
+          from confluent_kafka.admin import AdminClient
+          from ingestion import producer as p
+
+          bootstrap = "127.0.0.1:19094"
+          topic = "telecom.cdr.dev.v1"
+
+          print("===== CLUSTER SAFETY =====")
+
+          assert p.BOOTSTRAP == bootstrap
+
+          md = AdminClient({
+              "bootstrap.servers": bootstrap
+          }).list_topics(timeout=10)
+
+          assert md.cluster_id == "MkU3OEVBNTcwNTJENDM2Qk"
+          assert md.brokers
+          assert all(b.port == 19094 for b in md.brokers.values())
+
+          print("AUDIT CLUSTER SAFETY: PASS")
+
+          parts = md.topics[topic].partitions
+          assert len(parts) == 6
+
+          path = p.DATA_DIR / "dev" / "cdr.jsonl.gz"
+
+          manifest = json.loads(
+              (path.parent / "MANIFEST.json").read_text()
+          )
+
+          sha = p.sha256_of(path)
+          assert sha == manifest["sha256"][path.name]
+
+          with gzip.open(path, "rb") as f:
+              source = f.read().splitlines()
+
+          assert len(source) == 10000
+
+          checkpoint = p.read_checkpoint(
+              f"dev:cdr:{sha[:16]}"
+          )
+
+          print("FINAL_CHECKPOINT:", checkpoint)
+          assert checkpoint == 10000
+
+          c = Consumer({
+              "bootstrap.servers": bootstrap,
+              "group.id": "audit-final-" + str(uuid.uuid4()),
+              "enable.auto.commit": False,
+              "enable.auto.offset.store": False,
+              "isolation.level": "read_committed",
+              "enable.partition.eof": True,
+          })
+
+          received = []
+          ends = {}
+          pending = set()
+          assignments = []
+
+          try:
+              for part in parts:
+                  low, high = c.get_watermark_offsets(
+                      TopicPartition(topic, part),
+                      timeout=10,
+                      cached=False
+                  )
+
+                  ends[part] = high
+
+                  assignments.append(
+                      TopicPartition(topic, part, low)
+                  )
+
+                  if low < high:
+                      pending.add(part)
+
+              c.assign(assignments)
+
+              deadline = time.monotonic() + 120
+
+              while pending:
+                  if time.monotonic() > deadline:
+                      raise RuntimeError("Incomplete partition scan")
+
+                  m = c.poll(1)
+
+                  if m is None:
+                      continue
+
+                  if m.error():
+                      if m.error().code() == KafkaError._PARTITION_EOF:
+                          if m.offset() >= ends[m.partition()]:
+                              pending.discard(m.partition())
+                          continue
+
+                      raise RuntimeError(m.error())
+
+                  if m.offset() < ends[m.partition()]:
+                      received.append(m.value())
+
+          finally:
+              c.close()
+
+          ids = [
+              json.loads(row)["event_id"]
+              for row in received
+          ]
+
+          a = Counter(source)
+          b = Counter(received)
+
+          def digest(rows):
+              return hashlib.sha256(
+                  b"\n".join(sorted(rows))
+              ).hexdigest()
+
+          print("===== FINAL RECOVERY VERIFICATION =====")
+          print("PARTITIONS_SCANNED:", len(parts))
+          print("SOURCE_ROWS:", len(source))
+          print("KAFKA_COMMITTED_ROWS:", len(received))
+          print("UNIQUE_EVENT_IDS:", len(set(ids)))
+          print("DUPLICATES:", len(ids) - len(set(ids)))
+          print("MISSING_ROWS:", sum((a-b).values()))
+          print("EXTRA_ROWS:", sum((b-a).values()))
+          print("SOURCE_SHA256:", digest(source))
+          print("KAFKA_SHA256:", digest(received))
+          print("HASH_MATCH:", digest(source) == digest(received))
+
+          assert a == b
+          assert len(ids) == len(set(ids)) == 10000
+          assert digest(source) == digest(received)
+
+          print("RECOVERY VERIFICATION: PASS")
+          print("===== MEMBER01 AUTOMATED AUDIT: PASS =====")
+          PY
