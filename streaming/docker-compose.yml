@@ -1,0 +1,79 @@
+services:
+  spark-streaming-batch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INCLUDE_JARS: "1"
+    image: cdr-member2-streaming:local
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      CDR_CHECKPOINT_ROOT: /app/streaming/checkpoints
+      CDR_STREAM_OUT: /app/streaming/out
+      CDR_FAIL_ON_DATA_LOSS: "true"
+    volumes:
+      - ./out:/app/streaming/out
+      - ./checkpoints:/app/streaming/checkpoints
+      - ../ingestion/data:/app/ingestion/data:ro
+      - ./jars:/app/streaming/jars:ro
+    command: ["python3", "-m", "streaming.src.main", "--dataset", "dev"]
+
+  spark-streaming-file:
+    image: cdr-member2-streaming:local
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      CDR_CHECKPOINT_ROOT: /app/streaming/checkpoints
+      CDR_STREAM_OUT: /app/streaming/out
+    volumes:
+      - ./out:/app/streaming/out
+      - ./checkpoints:/app/streaming/checkpoints
+      - ../ingestion/data:/app/ingestion/data:ro
+      - ./input:/app/streaming/input:ro
+    command:
+      [
+        "python3",
+        "-m",
+        "streaming.src.stream_job",
+        "--source",
+        "file",
+        "--file-input",
+        "/app/streaming/input",
+        "--dataset",
+        "dev",
+        "--finalize-complete",
+      ]
+
+  # Kafka once job (requires host network + tunnel/Kafka reachability)
+  spark-streaming-kafka:
+    image: cdr-member2-streaming:local
+    profiles: ["kafka"]
+    working_dir: /app
+    network_mode: host
+    environment:
+      PYTHONPATH: /app
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      CDR_CHECKPOINT_ROOT: /tmp/cdr-checkpoints
+      CDR_STREAM_OUT: /tmp/cdr-stream-out
+      CDR_FAIL_ON_DATA_LOSS: "true"
+    volumes:
+      - ./jars:/app/streaming/jars:ro
+      - ../ingestion/data:/app/ingestion/data:ro
+    command:
+      [
+        "python3",
+        "-m",
+        "streaming.src.stream_job",
+        "--source",
+        "kafka",
+        "--dataset",
+        "dev",
+        "--fail-on-data-loss",
+        "true",
+      ]

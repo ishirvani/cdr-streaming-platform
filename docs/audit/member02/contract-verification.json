@@ -1,0 +1,12 @@
+{
+  "source_records": 10000,
+  "kpi_rows": 400,
+  "alert_rows": 3,
+  "total_attempts": 10000,
+  "kpi_errors": 0,
+  "exact_alert_match": true,
+  "alert_cells": [
+    "CELL0002",
+    "CELL0004"
+  ]
+}
