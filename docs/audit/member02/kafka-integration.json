@@ -1,0 +1,8 @@
+{
+  "rows": 10000,
+  "unique_ids": 10000,
+  "cells": 20,
+  "null_keys": 0,
+  "wrong_keys": 0,
+  "split_keys": 0
+}

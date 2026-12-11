@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<title>گزارش نهایی عضو ۲ | CDR Streaming</title>
+<style>
+body{font-family:Tahoma,Segoe UI,Arial,sans-serif;margin:24px;line-height:1.7;color:#222;background:#fafafa}
+h1,h2,h3{color:#0f3d68}
+.box{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px;margin:12px 0}
+.ok{color:#0a7a32;font-weight:700}
+.wait{color:#a15c00;font-weight:700}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid #ccc;padding:8px;text-align:right;font-size:14px}
+th{background:#eef5fb}
+code{background:#f3f3f3;padding:1px 4px;border-radius:3px}
+.small{color:#555;font-size:13px}
+</style>
+</head>
+<body>
+<h1>گزارش نهایی عضو ۲ — مهندس پردازش بلادرنگ</h1>
+<div class="box">
+<p><b>پروژه:</b> CDR Streaming Platform</p>
+<p><b>مسیر کد:</b> <code>streaming/</code></p>
+<p><b>شاخه:</b> <code>feature/streaming</code></p>
+<p><b>تاریخ:</b> ۸ آذر ۱۴۰۵ / 2026-12-08</p>
+<p><b>محیط:</b> Windows local + PySpark 3.5.3 + Java 17 (Temurin)</p>
+<p><b>وضعیت کلی کد:</b> <span class="ok">آماده بازبینی / Complete for STR-01..06</span></p>
+</div>
+
+<h2>خلاصه پذیرش تسک‌ها</h2>
+<table>
+<tr><th>تسک</th><th>معیار</th><th>نتیجه</th><th>شاهد</th></tr>
+<tr><td>STR-01</td><td>Schema + UTC + Kafka/file source + metadata/checkpoint</td><td class="ok">قبول</td><td>STR-01_01b + لاگ Kafka</td></tr>
+<tr><td>STR-02</td><td>Quality + Quarantine با دلیل رد</td><td class="ok">قبول</td><td>STR-02_03</td></tr>
+<tr><td>STR-03</td><td>Fixture 1/1/3 + dedup با watermark</td><td class="ok">قبول</td><td>STR-02_03 / STR-03_04</td></tr>
+<tr><td>STR-04</td><td>پنجره ۱دقیقه + watermark ۳دقیقه + late</td><td class="ok">قبول</td><td>STR-04_01 / STR-04_02</td></tr>
+<tr><td>STR-05</td><td>KPI + Alert؛ دو اختلال standard</td><td class="ok">قبول</td><td>STR-05_08 / STR-05_09</td></tr>
+<tr><td>STR-06</td><td>Checkpoint restart/replay + is_final + stream_job</td><td class="ok">قبول</td><td>STR-06_01..04</td></tr>
+</table>
+
+<h2>نتایج کلیدی اجرا</h2>
+<ul>
+<li>Fixture: <code>valid_unique=1, duplicate=1, rejected=3</code></li>
+<li>DEV: <code>RAW=10000 KPI=400 ALERT=3</code></li>
+<li>STANDARD: <code>RAW=1000000 KPI=20000 ALERT=6</code> (CELL0002 و CELL0004)</li>
+<li>Watermark: E5 پذیرفته / E6 رد</li>
+<li>Restart بدون double-count؛ Replay با checkpoint تازه OK</li>
+<li>stream_job file-once: <code>STREAM_JOB_FILE_OK=True</code></li>
+</ul>
+
+<h2>تحویل به عضو ۳</h2>
+<ul>
+<li>Snapshot کامل KPI/Alerts/Quarantine در <code>streaming/out/&lt;dataset&gt;/</code></li>
+<li>قرارداد: <code>streaming/contracts/kpi_snapshot.schema.json</code></li>
+<li>جاب استریم: <code>python -m streaming.src.stream_job</code></li>
+</ul>
+
+<h2>Docker</h2>
+<pre>cd streaming
+docker compose build
+docker compose run --rm spark-streaming-batch
+</pre>
+<p class="small">پروفایل Kafka: <code>docker compose --profile kafka run --rm spark-streaming-kafka</code> (نیاز به دسترسی Kafka/تونل)</p>
+
+<h2>محدودیت‌ها</h2>
+<ul>
+<li>اسکرین SSH/Kafka در جلسه آخر گرفته نشد؛ شواهد متنی Kafka از اجرای قبلی موجود است.</li>
+<li>مسیر فارسی ویندوز برای jarهای Spark نیاز به stage در <code>C:\hadoop\spark-kafka-jars</code> دارد.</li>
+</ul>
+
+<h2>چک‌لیست تحویل پوشه Member02_Delivery</h2>
+<ul>
+<li>01_Documentation — همین گزارش</li>
+<li>02_Source_Code — اشاره به <code>cdr-streaming-platform/streaming</code> روی <code>feature/streaming</code></li>
+<li>03_Commands — دستورات و SCREENSHOT_COMMANDS</li>
+<li>05_Screenshots — نام‌گذاری استاندارد + Original</li>
+<li>06_Test_Results — Test_Evidence.csv + لاگ‌ها</li>
+</ul>
+
+<p class="ok">وضعیت نهایی از نظر کد و شواهد لوکال: Complete</p>
+</body></html>

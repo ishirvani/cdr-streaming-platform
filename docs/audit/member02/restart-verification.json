@@ -1,0 +1,8 @@
+{
+  "kpi_rows": 400,
+  "alert_rows": 3,
+  "total_attempts": 10000,
+  "kpi_unchanged": true,
+  "alerts_unchanged": true,
+  "no_double_count": true
+}
