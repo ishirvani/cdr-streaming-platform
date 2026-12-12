@@ -98,7 +98,13 @@ def normalize(rows):
 
 class SnapshotSink:
 
-    def __init__(self, registry_path, execute_sql):
+    def __init__(self, registry_path, execute_sql,
+                 allowed_datasets=("fixture",)):
+        self.allowed_datasets = frozenset(allowed_datasets)
+
+        if not self.allowed_datasets <= {"fixture", "dev"}:
+            raise ValueError("Invalid enabled dataset")
+
         self.manager = VersionManager(registry_path)
         self.execute_sql = execute_sql
 
@@ -106,7 +112,7 @@ class SnapshotSink:
         self, dataset, source,
         publication_id, revision, rows
     ):
-        if dataset != 'fixture':
+        if dataset not in self.allowed_datasets:
             raise ValueError('Fixture-only prototype')
 
         normalized = normalize(rows)
@@ -137,7 +143,7 @@ class SnapshotSink:
         )
 
         sql = (
-            'INSERT INTO cdr_fixture.cell_kpi '
+            f'INSERT INTO cdr_{dataset}.cell_kpi '
             'FORMAT JSONEachRow\n' + body
         )
 
