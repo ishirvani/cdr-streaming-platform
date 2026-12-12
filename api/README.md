@@ -35,3 +35,41 @@ PYTHONPATH=api pytest -q api/tests
 - Every KPI response declares `is_mock=true` and `data_status=provisional`.
 - Metric definitions are provisional pending approval of the shared contract in `contracts/` and the member-3 ClickHouse schema/query reference.
 - No authentication, production deployment, ClickHouse client, or real CDR data is included in this stage.
+
+## OPS-24 ClickHouse API v2
+
+The v1 endpoints remain synthetic mock endpoints.
+The additive v2 endpoints read ClickHouse DEV data.
+
+Endpoints:
+
+- GET /api/v2/health
+- GET /api/v2/kpis?level=cell
+- GET /api/v2/kpis?level=region
+- GET /api/v2/alerts
+
+Database access:
+
+- Dedicated cdr_api_reader account.
+- Read-only access to the three API views.
+- No direct physical table access.
+- Password loaded from CDR_CH_PASSWORD_FILE.
+- Never commit credentials or password hashes.
+
+Contract:
+
+- UTC timestamps and half-open time ranges.
+- Finalized DEV records.
+- Percentage rates, not fractional rates.
+- Null rates when denominator is zero.
+- Empty items for unmatched filters.
+- HTTP 503 when ClickHouse is unavailable.
+- No automatic fallback to mock data.
+- Maximum 10000 rows per response.
+
+The time filter qualifies src.start_window to avoid
+ClickHouse SELECT alias substitution.
+
+Local deployment must use an isolated loopback port.
+Production deployment and continuous publication
+require separate operational acceptance.

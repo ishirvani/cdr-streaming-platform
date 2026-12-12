@@ -152,3 +152,9 @@ def get_alerts(
         status=row["status"], code=row["code"], message=row["message"],
     ) for row in rows]
     return AlertResponse(data_source="mock", is_mock=True, items=items)
+
+
+# OPS-24: additive ClickHouse API.
+from .routes_v2 import router as v2_router
+
+app.include_router(v2_router)
