@@ -1,0 +1,66 @@
+{
+  "runs": [
+    {
+      "case": "A",
+      "dataset": "dev",
+      "shuffle_partitions": 4,
+      "records": 10000,
+      "wall_seconds": 16.249,
+      "cpu_seconds": 29.679,
+      "cpu_percent_of_limit": 91.32,
+      "peak_memory_bytes": 897069056,
+      "peak_memory_mib": 855.51,
+      "records_per_second": 615.42,
+      "raw_gzip_bytes": 197905,
+      "output_bytes": 159311,
+      "output_allocated_bytes": 180224,
+      "cell_kpi": 400,
+      "region_kpi": 80,
+      "alerts": 3,
+      "output_equivalence": "PASS"
+    },
+    {
+      "case": "B",
+      "dataset": "standard",
+      "shuffle_partitions": 4,
+      "records": 1000000,
+      "wall_seconds": 59.187,
+      "cpu_seconds": 83.611,
+      "cpu_percent_of_limit": 70.63,
+      "peak_memory_bytes": 2036023296,
+      "peak_memory_mib": 1941.7,
+      "records_per_second": 16895.57,
+      "raw_gzip_bytes": 21998644,
+      "output_bytes": 6715976,
+      "output_allocated_bytes": 6737920,
+      "cell_kpi": 20000,
+      "region_kpi": 400,
+      "alerts": 6,
+      "output_equivalence": "PASS"
+    },
+    {
+      "case": "C",
+      "dataset": "standard",
+      "shuffle_partitions": 8,
+      "records": 1000000,
+      "wall_seconds": 49.094,
+      "cpu_seconds": 67.929,
+      "cpu_percent_of_limit": 69.18,
+      "peak_memory_bytes": 2163650560,
+      "peak_memory_mib": 2063.42,
+      "records_per_second": 20369.12,
+      "raw_gzip_bytes": 21998644,
+      "output_bytes": 6715976,
+      "output_allocated_bytes": 6737920,
+      "cell_kpi": 20000,
+      "region_kpi": 400,
+      "alerts": 6,
+      "output_equivalence": "PASS"
+    }
+  ],
+  "controlled_change": {
+    "standard_wall_time_change_percent": -17.05,
+    "standard_throughput_change_percent": 20.56,
+    "standard_peak_memory_change_percent": 6.27
+  }
+}
