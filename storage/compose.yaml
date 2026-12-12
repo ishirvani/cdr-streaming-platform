@@ -1,0 +1,59 @@
+name: cdr-member03-storage
+
+services:
+  clickhouse:
+    image: clickhouse:26.8.54.12-jammy
+    container_name: cdr-clickhouse
+    hostname: cdr-clickhouse
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+
+    environment:
+      TZ: UTC
+      CLICKHOUSE_USER: cdr_admin
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+
+    env_file:
+      - /etc/cdr-member03/clickhouse.env
+
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+
+    networks:
+      - clickhouse-net
+
+    cpus: 1.0
+    mem_limit: 2g
+
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8123;
+          printf "GET /ping HTTP/1.0\r\n\r\n" >&3;
+          grep -q "200 OK" <&3'
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+volumes:
+  clickhouse-data:
+    name: cdr-clickhouse-data
+
+  clickhouse-logs:
+    name: cdr-clickhouse-logs
+
+networks:
+  clickhouse-net:
+    name: cdr-clickhouse-net
+    driver: bridge
