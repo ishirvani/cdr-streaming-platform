@@ -1,0 +1,3 @@
+GRANT SELECT ON cdr_dev.v_api_alerts TO cdr_api_reader
+GRANT SELECT ON cdr_dev.v_api_cell_kpi TO cdr_api_reader
+GRANT SELECT ON cdr_dev.v_api_region_kpi TO cdr_api_reader
