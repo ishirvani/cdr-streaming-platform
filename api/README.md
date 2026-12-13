@@ -1,75 +1,33 @@
-# CDR API — OPS-01 (mock-first)
+# CDR API — Member 04 (Seyed Iman Shirvani)
 
-FastAPI implementation for health, KPI and alert read endpoints. This stage is intentionally **MOCK ONLY**; it does not connect to ClickHouse or claim production KPI semantics.
+FastAPI read service. v1 retains synthetic mock fixtures; v2 reads finalized DEV data from ClickHouse without mock fallback.
 
-## Endpoints
+## Local execution and tests
 
-- `GET /health` — service health and explicit mock/ClickHouse status.
-- `GET /api/v1/kpis` — KPI aggregates with optional `region`, `cell`, `from_utc` and `to_utc` filters.
-- `GET /api/v1/alerts` — alert fixtures with the same filters.
-
-Time filters are ISO-8601 timestamps with timezone. The lower bound is inclusive and the upper bound exclusive. Percentages are calculated from summed numerators and denominators, not averages of row percentages. Missing denominators remain `null`; empty result sets return an empty `items` array.
-
-## Run locally
-
-From repository root:
+Python 3.12; from repository root in an isolated environment:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r api/requirements.txt
-uvicorn app.main:app --app-dir api --reload --host 127.0.0.1 --port 8081
+python3 -m venv .venv-api
+source .venv-api/bin/activate
+python -m pip install -r api/requirements.txt
+python -m pip check
+PYTHONPATH=api python -m pytest -v api/tests
+uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8081
 ```
 
-Open `http://127.0.0.1:8081/docs` for OpenAPI docs.
+Choose an unused loopback port. Open http://127.0.0.1:8081/docs. v2 requires an authorized ClickHouse DEV instance with the three API views and a provisioned reader password file. Set CDR_CH_ENDPOINT (default http://127.0.0.1:8123) and CDR_CH_PASSWORD_FILE to the actual protected file path before starting. Never commit credentials or expose the service publicly without authorization.
 
-## Tests
+## Endpoints and semantics
 
-```bash
-PYTHONPATH=api pytest -q api/tests
-```
+- GET /health: process health; GET /api/v2/health: checks all three DEV views.
+- GET /api/v1/kpis and /api/v1/alerts: mock fixtures.
+- GET /api/v2/kpis?level=cell or level=region; GET /api/v2/alerts: real DEV.
+- Filters region, cell, from_utc, to_utc; cell filter on KPI requires level=cell. Timezone required, half-open UTC ranges, invalid range 422.
+- Weighted rates from summed counts; zero denominator null; empty results return empty items.
+- More than 10,000 rows returns 422; narrow the time range. DB failure returns 503; no mock fallback.
 
-## Explicit limitations
+Reader cdr_api_reader is restricted to cdr_dev.v_api_cell_kpi, v_api_region_kpi and v_api_alerts. SELECT-only client, readonly=1, no redirects or environment proxy. See [routes](app/routes_v2.py) and [client](app/clickhouse_client.py).
 
-- All records are deterministic synthetic fixtures under `api/app/mock_data.py`.
-- Every KPI response declares `is_mock=true` and `data_status=provisional`.
-- Metric definitions are provisional pending approval of the shared contract in `contracts/` and the member-3 ClickHouse schema/query reference.
-- No authentication, production deployment, ClickHouse client, or real CDR data is included in this stage.
+## Evidence and limits
 
-## OPS-24 ClickHouse API v2
-
-The v1 endpoints remain synthetic mock endpoints.
-The additive v2 endpoints read ClickHouse DEV data.
-
-Endpoints:
-
-- GET /api/v2/health
-- GET /api/v2/kpis?level=cell
-- GET /api/v2/kpis?level=region
-- GET /api/v2/alerts
-
-Database access:
-
-- Dedicated cdr_api_reader account.
-- Read-only access to the three API views.
-- No direct physical table access.
-- Password loaded from CDR_CH_PASSWORD_FILE.
-- Never commit credentials or password hashes.
-
-Contract:
-
-- UTC timestamps and half-open time ranges.
-- Finalized DEV records.
-- Percentage rates, not fractional rates.
-- Null rates when denominator is zero.
-- Empty items for unmatched filters.
-- HTTP 503 when ClickHouse is unavailable.
-- No automatic fallback to mock data.
-- Maximum 10000 rows per response.
-
-The time filter qualifies src.start_window to avoid
-ClickHouse SELECT alias substitution.
-
-Local deployment must use an isolated loopback port.
-Production deployment and continuous publication
-require separate operational acceptance.
+Recorded local regression: 40 tests passed; [API CI workflow](../.github/workflows/cdr-member04-api-ci.yml) and [run 49057858462](https://github.com/ishirvani/cdr-streaming-platform/actions/runs/49057858462). CI tests are not proof of Standard end-to-end operation. See [dashboard](../dashboard/README.md), [Kubernetes](../k8s/README.md), [CI](../ci/README.md). Production authentication, continuous publication, Standard API integration and risk acceptance remain separate gates.
