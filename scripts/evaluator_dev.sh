@@ -20,7 +20,7 @@ done
 for p in 9092 8123 18085; do
   if ss -H -ltn "sport = :$p" | grep -q .; then echo "BLOCKED: occupied port $p"; exit 2; fi
 done
-[[ ! -e ingestion/data/dev && ! -e ingestion/archive/raw/dev ]] || { echo "BLOCKED: existing DEV dataset/archive; use fresh clone"; exit 2; }
+[[ ! -e ingestion/data/dev && ! -e ingestion/archive/raw/dev/cdr.jsonl.gz ]] || { echo "BLOCKED: existing DEV dataset or archived CDR; use fresh clone"; exit 2; }
 export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
 java -version 2>&1 | grep 'version "17\.'
 python3 -c 'import sys; assert sys.version_info[:2]==(3,12)'
