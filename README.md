@@ -47,9 +47,11 @@ There is no claim of a single-command clean-room deployment. Fixed names, ports,
 |---|---|---|
 | Dataset records | 10,000 | 1,000,000 |
 | Independent Batch cell/region/alerts | 400 / 80 / 3 | 20,000 / 400 / 6 |
-| Kafka-to-Streaming finite audit | 10,000 unique; 400 KPI; 3 alerts; restart PASS | Not independently accepted |
-| Producer | Recovery evidence recorded | Member-reported 1,000,000 sent, zero delivery errors |
+| Kafka-to-Streaming finite audit | 10,000 unique; 400 KPI; 3 alerts; restart PASS | 1,000,000 unique; 20,000 KPI; 6 alerts; reconciliation and restart PASS |
+| Producer | Recovery evidence recorded | Member-reported publish; independent committed payload scan PASS (1,000,000; zero missing/extra/duplicate/wrong keys) |
 | Storage/API | DEV laboratory integration; API v2 | Not accepted end-to-end |
+
+Latest evidence: [Final Standard laboratory audit (2026-12-13)](docs/audit/FINAL_STANDARD_20261213.md). Finite Kafka-to-Spark and Batch reconciliation accepted; Standard sink/API not yet accepted.
 
 Sources: [ingestion evidence](ingestion/README.md), [streaming audit](docs/audit/member02/RESULTS.md), [Standard file-mode log](docs/member02/evidence_main_standard.txt), [Batch](batch/bat03/README.md), [DEV integration](storage/DEV_INTEGRATION.md), [benchmark](batch/bat06/README.md), [API CI](https://github.com/ishirvani/cdr-streaming-platform/actions/runs/49057858462).
 
