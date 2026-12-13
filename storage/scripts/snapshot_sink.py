@@ -102,7 +102,7 @@ class SnapshotSink:
                  allowed_datasets=("fixture",)):
         self.allowed_datasets = frozenset(allowed_datasets)
 
-        if not self.allowed_datasets <= {"fixture", "dev"}:
+        if not self.allowed_datasets <= {"fixture", "dev", "standard"}:
             raise ValueError("Invalid enabled dataset")
 
         self.manager = VersionManager(registry_path)
