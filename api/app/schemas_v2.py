@@ -40,7 +40,7 @@ class Alertv2(BaseModel):
 
 class ResponseMetadata(BaseModel):
     data_source: Literal["clickhouse"] = "clickhouse"
-    dataset: Literal["dev"] = "dev"
+    dataset: Literal["dev", "standard"] = "dev"
     is_mock: Literal[False] = False
     data_status: Literal["final"] = "final"
     rate_unit: Literal["percent"] = "percent"
