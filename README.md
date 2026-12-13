@@ -37,7 +37,7 @@ Start here: [Clean Linux evaluator quickstart](docs/QUICKSTART_LINUX.md) (review
 2. Obtain the supplied synthetic DEV/Standard dataset archive separately. Verify MANIFEST checksums and prepare raw archive as in the ingestion guide. Never commit raw data or credentials.
 3. Follow Ingestion to prepare Kafka topics and publish verified data; use read_committed and preserve checkpoints.
 4. Follow Streaming to run quality checks, deduplication, one-minute UTC windows, three-minute watermark, KPI and alert generation. Read finalized snapshots only.
-5. Run independent Batch, compare with Streaming, then use the explicit DEV storage integration procedure. Keep registry and publication identity stable.
+5. Run independent Batch, compare with Streaming, then use the explicit DEV storage integration procedure or isolated Standard serving audit. Keep registry and publication identity stable.
 6. Provision restricted API views and reader credentials in the authorized environment; run API tests and verify v2 health, KPI and alerts. Import the Grafana artifact.
 7. For isolated HDFS, Kubernetes, backup/restore and benchmark exercises, follow the respective guides.
 
@@ -51,13 +51,14 @@ There is no claim of a single-command clean-room deployment. Fixed names, ports,
 | Independent Batch cell/region/alerts | 400 / 80 / 3 | 20,000 / 400 / 6 |
 | Kafka-to-Streaming finite audit | 10,000 unique; 400 KPI; 3 alerts; restart PASS | 1,000,000 unique; 20,000 KPI; 6 alerts; reconciliation and restart PASS |
 | Producer | Recovery evidence recorded | Member-reported publish; independent committed payload scan PASS (1,000,000; zero missing/extra/duplicate/wrong keys) |
-| Storage/API | DEV laboratory integration; API v2 | Not accepted end-to-end |
+| Storage/API | DEV laboratory integration; API v2 | Finite isolated publish/replay and API field comparison PASS: 20,000 / 400 / 6 |
+| Grafana | DEV dashboard | Standard datasource and 15/15 panel SQL queries PASS |
 
-Latest evidence: [Final Standard laboratory audit (2026-12-13)](docs/audit/FINAL_STANDARD_20261213.md). Finite Kafka-to-Spark and Batch reconciliation accepted; Standard sink/API not yet accepted.
+Latest evidence: [Final Standard laboratory audit (2026-12-13)](docs/audit/FINAL_STANDARD_20261213.md). Finite Standard Kafka-to-Spark, Batch reconciliation, isolated sink replay, API and Grafana query validation accepted; see PR #15.
 
 Sources: [ingestion evidence](ingestion/README.md), [streaming audit](docs/audit/member02/RESULTS.md), [Standard file-mode log](docs/member02/evidence_main_standard.txt), [Batch](batch/bat03/README.md), [DEV integration](storage/DEV_INTEGRATION.md), [benchmark](batch/bat06/README.md), [API CI](https://github.com/ishirvani/cdr-streaming-platform/actions/runs/49057858462).
 
-Remaining gates: continuous Standard Kafka-to-API, full anomaly/replay acceptance, fresh late-data correction, stable publication revision allocation, complete Lag/monitoring, image build/CD and production risk acceptance. DEV evidence is not a production SLA.
+Remaining gates: continuous Standard Kafka-to-API, fresh-machine execution, visual dashboard inspection, fresh late-data correction, stable publication revision allocation, complete Lag/monitoring, image build/CD and production risk acceptance. DEV evidence is not a production SLA.
 
 ## Submission and repository rules
 
