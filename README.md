@@ -31,6 +31,8 @@ HDFS and Kubernetes are separate laboratory exercises. The diagram describes the
 
 ## Reproduction order
 
+Start here: [Clean Linux evaluator quickstart](docs/QUICKSTART_LINUX.md) (reviewed, fresh-VM execution pending).
+
 1. Clone the repository and inspect the main commit. Use a disposable lab or authorized project server; do not reset shared Kafka, ClickHouse or HDFS storage.
 2. Obtain the supplied synthetic DEV/Standard dataset archive separately. Verify MANIFEST checksums and prepare raw archive as in the ingestion guide. Never commit raw data or credentials.
 3. Follow Ingestion to prepare Kafka topics and publish verified data; use read_committed and preserve checkpoints.
