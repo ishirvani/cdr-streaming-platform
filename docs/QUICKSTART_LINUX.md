@@ -2,6 +2,16 @@
 
 Status: reviewed instructions, not yet tested on a fresh VM. Use a disposable Ubuntu 24.04 x86-64 VM, not the shared project server. Suggested 4 vCPU, 16 GiB RAM, 40 GiB free disk. Internet access for Git, pip, Maven and container images; repository read access and supplied synthetic dataset ZIP required. Docker Engine and Compose v2 must already be installed.
 
+## Automated DEV evaluator (fresh VM only)
+
+After installing the prerequisites in section 1 and extracting the dataset outside the clone, run from a fresh clone:
+
+```bash
+bash scripts/evaluator_dev.sh --fresh-vm /absolute/path/to/extracted/dev
+```
+
+This new candidate installer provisions Kafka, finite Spark DEV, independent Batch, isolated ClickHouse with generated credentials, snapshot publication/replay and real API comparison. It refuses existing named containers/volumes and occupied ports. It stops its own API test process on exit, leaves lab containers running, and never deletes volumes. Do not share the generated secret files. Grafana import, Standard and Kubernetes are separate steps. Fresh-VM execution has not yet been verified; the script is not a certified installer.
+
 ## 1. Clone and prepare
 
 ```bash
