@@ -1,0 +1,4 @@
+GRANT SELECT ON cdr_dev.cell_kpi TO cdr_api_definer
+GRANT SELECT ON cdr_dev.v_alerts TO cdr_api_definer
+GRANT SELECT ON cdr_dev.v_cell_kpi_latest TO cdr_api_definer
+GRANT SELECT ON cdr_dev.v_region_kpi TO cdr_api_definer

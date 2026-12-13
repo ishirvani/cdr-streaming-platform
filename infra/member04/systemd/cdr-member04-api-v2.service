@@ -1,0 +1,35 @@
+# /etc/systemd/system/cdr-member04-api-v2.service
+[Unit]
+Description=CDR Member04 ClickHouse API v2 DEV
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/home/admin/cdr-member04/releases/908dd67
+
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=CDR_CH_PASSWORD_FILE=%d/clickhouse-password
+
+LoadCredential=clickhouse-password:/home/admin/cdr-member04/secrets/clickhouse-reader.password
+
+ExecStart=/home/admin/cdr-member04/security-venv/bin/python -m uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 8085 --workers 1
+
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
