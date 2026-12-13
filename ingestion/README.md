@@ -1,6 +1,5 @@
 # Ingestion — member 1
 
-ING-02, ING-04, ING-05. Manifest/SHA-256 verification, gzip producer, replay, raw archive and delivery counters.
 # Stage 1: Data Infrastructure and Kafka Ingestion. A step-by-step guide
 Stage 1 covers this part of the pipeline:
 
@@ -67,7 +66,8 @@ df -h /home/admin/cdr-streaming-platform/ingestion/      # disk space
 docker ps                  # what's already running (cdr-api-dev on 8081,cdr-api on 8080)
 ```
 
-**Why it matters:** with only ~10 GiB free RAM we limit the Kafka heap to 768 MB?
+**Why it matters:** with only ~10 GiB free RAM we limit the Kafka heap to 768 MB.
+Heap + off-heap ≈ 930 MB, about 6% of the host. Ample for this load and cheap to keep.
 (Step 4) and use a single broker. The PDF says the node count doesn't affect the grade; correctness does.
 
 ---
@@ -114,7 +114,7 @@ generated_*/         # output of generate.py
 ### 3a. Integrity (acceptance test: "SHA-256 of files matches the Manifest")
 
 ```bash
-cd //home/admin/cdr-streaming-platform/ingestion/data
+cd /home/admin/cdr-streaming-platform/ingestion/data
 python3 -I verify_integrity.py dev
 python3 -I verify_integrity.py standard
 ```
@@ -279,15 +279,13 @@ DATA_DIR = Path(os.environ.get("TELECOM_DATA_DIR", ROOT / "data"))
 ARCHIVE_DIR = ...; LOG_DIR = ...
 BOOTSTRAP = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
 ```
-Every path and address can be overridden with an environment variable, for example in
-Docker/Kubernetes, without changing code. This follows the "12-factor app" idea.
 
 ```python
 SCHEMA_TAG = "v1"
 PARTITIONS = int(os.environ.get("KAFKA_PARTITIONS", "6"))
 DATASETS = ("dev", "standard")
 ```
-6 partitions = up to 6 Spark tasks reading in parallel, which is enough for 2 CPUs with room to grow.
+6 partitions = up to 6 Spark tasks reading in parallel, which is enough for 4 CPUs with room to grow and test in stage two with 4 task per core and 6 task per partition and see the comparition between choosing the partition number.
 
 ```python
 @dataclass(frozen=True)
@@ -323,15 +321,15 @@ Where the producer stores how far it has read (Step 8).
 
 ```bash
 ./scripts/create_topics.sh
-docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
-docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
   --describe --topic telecom.cdr.standard.v1
 ```
 
 Important lines:
 
 ```bash
-K="docker exec -i ${CONTAINER} /opt/kafka/bin"
+K="sudo docker exec -i ${CONTAINER} /opt/kafka/bin"
 ```
 We run Kafka's own CLI tools **inside the container**, so you don't need Java/Kafka on the host.
 
@@ -568,6 +566,18 @@ rows read, sent, skipped, expected, SHA match, resume point, time and throughput
 This covers the *observability* requirement (input count, run status, duration).
 The exit code is **1** if any delivery failed.
 
+Think of a Kafka transaction as a box that the producer fills with records.
+
+--txn-size is how many records go into one box (default 5,000).
+--rate is how fast records go into the box (records per second).
+Commit means sealing the box and handing it over. Only then can Spark (read_committed) see what's inside.
+The 120-second timeout is the broker's rule: "A box can't stay open longer than 120 seconds. If it does, I throw it away."
+time to fill one box = txn_size ÷ rate
+
+Safety rule:   txn_size ≤ rate × 60     (fill the box in at most half the timeout)
+Nice-demo:     txn_size ≈ rate × 5      (Spark sees new data every ~5 s)
+Upper cap:     never above ~5,000       (a crash re-sends at most one box)
+
 ---
 
 ## Step 9: `ingestion/verify_topics.py`. Prove what's in Kafka
@@ -609,68 +619,71 @@ because 200 cells hash into 6 partitions. That's normal. What matters is that ev
 ---
 
 ## Step 10: Test the restart behaviour (crash test)
-
 This shows the PDF requirement *"document the behaviour after Restart"*.
 
-```bash
-# 1) Crash in the MIDDLE of a transaction (22000 is not a multiple of 5000)
-.venv/bin/python ingestion/producer.py --dataset standard --source cdr --txn-size 5000 --crash-after 22000
-echo $?        # 3 = simulated crash (the hidden --crash-after test hook calls os._exit(3))
+sudo docker compose down -v && sudo docker compose up -d
+bash scripts/create_topics.sh
+sudo docker exec telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic telecom.cdr.dev.v1
+.venv/bin/python ingestion/producer.py --dataset dev --source inventory
 
-# 2) Restart normally
-.venv/bin/python ingestion/producer.py --dataset standard --source cdr --txn-size 5000
+.venv/bin/python ingestion/producer.py --dataset dev --source cdr --rate 200 --txn-size 1000 --crash-after 2500; echo "exit=$?"
+What happens:
 
-# 3) Prove there are no duplicates
-.venv/bin/python ingestion/verify_topics.py --dataset standard --sources cdr
-```
+ 0– 5 s   lines 1–1000      → commit, checkpoint = 1000
+ 5–10 s   lines 1001–2000   → commit, checkpoint = 2000
+10–12.5 s lines 2001–2500   → CRASH, 500 records left in an open transaction
+exit=3
 
-What happened in our run:
+"I send 200 records per second in transactions of 1,000 records, so there's a commit every 5 seconds, far below Kafka's 120-second limit. I told it to crash after 2,500 records. Records 1 to 2,000 were committed in two transactions. The last 500 were sent but not committed when it crashed."
 
-| Run | Resumed after line | Result |
-|---|---|---|
-| test 1, `--crash-after 20000` | 0 | 20,000 is on a transaction boundary, so it committed cleanly (lines 1–20,000) |
-| test 2, `--crash-after 22000` | 20,000 | committed 20,001–40,000, then **crashed with 2,000 records in an open transaction** |
-| restart | **40,000** | the 2,000 uncommitted records were **aborted** (invisible). Sent 960,000 more, up to line 1,000,000 |
-| verify | | **1,000,000 records, 0 duplicates** ✅ |
+Restart the producer normally:
+.venv/bin/python ingestion/producer.py --dataset dev --source cdr --txn-size 1000
+Expect resume_after_line=2000 in the first log line and "sent": 8000 in the report.
 
-The restart ran 960,000 records in 170 s, about **5,644 msg/s** on 2 CPUs. That number is a useful benchmark data point.
+Say: "On restart, the same transactional.id makes Kafka abort the old open transaction, so the 500 records become invisible. The producer reads its last committed checkpoint, 2,000, and continues from line 2,001. I restarted at full speed on purpose: the rate changes how fast we go, not what ends up in Kafka."
 
-Also: running a producer again after it already finished prints `resume_after_line=<last line>` and sends **0** records. That's safe to run any time.
+Prove there's no data loss and no duplicates:
+.venv/bin/python ingestion/verify_topics.py --dataset dev --sources cdr; echo "exit=$?"
+"committed_records": 10000,  "manifest_rows": 10000,  "count_matches_manifest": true
+"records_per_partition": {"0": 3000, "1": 2500, "2": 1500, "3": 1000, "4": 1000, "5": 1000}
+"keys_split_across_partitions": {}
+"duplicate_event_id_records": 0
+"ok": true
+exit=0
 
-### Consumer Group, Offset and Restart on the consumer side
+"Exactly 10,000 records, the same as the manifest, and 0 duplicates, even after the crash. The empty {} means every cell stays in one partition. The partitions aren't the same size because the hash spreads cells, not records. That's normal."
 
-This is the behaviour Spark (Stage 2) will rely on, shown with Kafka's console tools:
+A consumer reads 4,000 records and stops:
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic telecom.cdr.dev.v1 --group noc-ingest-demo --from-beginning --max-messages 4000 --isolation-level read_committed --timeout-ms 20000 > /dev/null
 
-```bash
-K="docker exec -i telecom-kafka /opt/kafka/bin"; B="--bootstrap-server localhost:9092"
+It prints Processed a total of 4000 messages.
 
-# a) a consumer group reads 4000 records, then stops
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
-   --from-beginning --max-messages 4000 --isolation-level read_committed --timeout-ms 20000 >/dev/null
+Show the offsets and LAG:
+udo docker exec -i telecom-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group noc-ingest-demo
 
-# b) look at the group's committed offsets and LAG
-$K/kafka-consumer-groups.sh $B --describe --group noc-ingest-demo
+You'll see 6 rows, one per partition, with CURRENT-OFFSET, LOG-END-OFFSET and LAG.
+"The offset is a message's position inside its partition. Kafka saved where this group stopped. LAG is how many messages it hasn't read yet. It's a bit more than 6,000 because the transaction markers and the 500 aborted records also use offsets."
 
-# c) restart the same group: it continues where it stopped
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
-   --isolation-level read_committed --timeout-ms 15000 | wc -l          # → 6000
+Restart the consumer. It continues where it stopped:
+4,000 + 6,000 = 10,000. Nothing was read twice."
 
-# d) REPLAY: move the group back to the beginning
-$K/kafka-consumer-groups.sh $B --group noc-ingest-demo --topic telecom.cdr.dev.v1 \
-   --reset-offsets --to-earliest --execute
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
-   --isolation-level read_committed --timeout-ms 20000 | wc -l          # → 10000
-```
+Replay from the beginning:
+First move the group back to the start:
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group noc-ingest-demo --topic telecom.cdr.dev.v1 --reset-offsets --to-earliest --execute
 
-Terms to explain to your coworker:
+Then read again:
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic telecom.cdr.dev.v1 --group noc-ingest-demo --isolation-level read_committed --timeout-ms 20000 | wc -l
+see 10000.
 
+"Replay means moving the offset back and reading everything again. It works because Kafka keeps the data for 7 days. The 500 aborted records never show up, because we read with read_committed."
+
+Terms
 * **Offset** = the position of a message inside a partition (0, 1, 2, …). It only grows.
 * **Consumer group** = a name. Kafka remembers, *per group and partition*, the last committed offset.
-* **LAG** = `LOG-END-OFFSET − CURRENT-OFFSET` = how many messages the group hasn't read yet. After (a), LAG was 1502/1002/…; after (c), it was 0 everywhere.
-* **Restart** = a consumer in the same group continues from the committed offset (4,000 + 6,000 = 10,000, nothing counted twice).
+* **LAG** = `LOG-END-OFFSET − CURRENT-OFFSET` = how many messages the group hasn't read yet. 
+* **Restart** = a consumer in the same group continues from the committed offset.
 * **Replay** = reset the offsets (`--to-earliest`, or `--to-datetime 2026-01-01T00:00:00.000`) and read again. This works because retention is 7 days and nothing was deleted.
-* Offsets include **transaction markers**, so `LOG-END-OFFSET` (e.g. 3002) is a bit larger than the real record count (3000). That's normal.
-
+* Offsets include **transaction markers**, so `LOG-END-OFFSET` is a bit larger than the real record count.That's normal.
 > **Note for Stage 2 (Spark):** Structured Streaming does **not** use a consumer group's
 > committed offsets. It stores offsets in its own **checkpointLocation**. Restart = same
 > checkpoint directory. Replay = new checkpoint directory + `startingOffsets=earliest`.
@@ -685,7 +698,7 @@ This is the step my answer was cut off on. Here is how to do it yourself.
 ### 11a. Do every step by hand (good for learning)
 
 ```bash
-cd /mnt/monitoring
+cd /home/admin/cdr-streaming-platform/ingestion
 ```
 ```bash
 docker compose up -d kafka
