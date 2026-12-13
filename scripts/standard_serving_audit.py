@@ -22,7 +22,7 @@ def query(sql, reader=False):
     user = "cdr_api_reader" if reader else "cdr_admin"
     password = (e / ("reader.secret" if reader else "admin.secret")).read_text().strip()
     token = base64.b64encode((user + ":" + password).encode()).decode()
-    url = "http://127.0.0.1:18123/" + ("?readonly=1" if reader else "")
+    url = "http://127.0.0.1:18123/" + ("?readonly=1" if reader else "?output_format_json_quote_64bit_integers=0")
     req = Request(url, data=sql.encode(), headers={"Authorization": "Basic " + token})
     with opener.open(req, timeout=90) as r:
         return r.read().decode()
