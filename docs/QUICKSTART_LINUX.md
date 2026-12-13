@@ -72,9 +72,33 @@ Expected 400 cell KPI, 80 regional KPI (Batch), 3 alerts, 10,000 attempts. Fixtu
 
 This stage currently needs administrator setup; it is not a one-command deployment. Follow [Storage](../storage/README.md) and [DEV integration](../storage/DEV_INTEGRATION.md). Provision /etc/cdr-member03/clickhouse.env with a new lab-only CLICKHOUSE_PASSWORD, mode 0600; start storage/compose.yaml on the isolated VM. Apply schema for dev and fixture with storage/scripts/apply_schema.py. The snapshot adapter and sink require explicit DEV opt-in and a persistent registry. The historical test_dev_integration.py is evidence-specific (hardcoded snapshot hash and local container auth); do not treat it as a generic installer. Provision cdr_api_definer and cdr_api_reader with least privileges and new local credentials; use the three view SQL files and reader grants in infra/member04/clickhouse/. Follow [API](../api/README.md) to install, run pytest and start uvicorn. Configure the password file outside Git. Check /api/v2/health, /api/v2/kpis?level=cell, /api/v2/kpis?level=region and /api/v2/alerts. Expected real DEV: 400/80/3, is_mock=false. Import [Grafana dashboard](../dashboard/README.md) and select the dataset event-time interval. A healthy API process alone does not establish populated views.
 
-## 5. Standard (finite Kafka + Spark + Batch)
+## 5. Standard (finite Kafka + Spark + Batch + isolated serving)
 
-After DEV passes, repeat ingestion with standard, then use the Spark command with --dataset standard and separate output/checkpoint roots. Use batch/bat03/batch_standard.py with ingestion/archive/raw/standard and a fresh output directory. Expected 1,000,000 valid unique, 20,000 cell KPI, 400 region KPI, 6 alerts. Compare finalized snapshots and repeat drained restart. Standard sink/API are not supported by the current DEV-only publication contract and API routes. Do not bypass these guards.
+After DEV passes, repeat ingestion with standard, then use the Spark command with --dataset standard and separate output/checkpoint roots. Use batch/bat03/batch_standard.py with ingestion/archive/raw/standard and a fresh output directory. Expected 1,000,000 valid unique, 20,000 cell KPI, 400 region KPI, 6 alerts. Compare finalized snapshots and repeat drained restart. Standard finite serving is now supported by explicit opt-in and `CDR_DATASET=standard`. Use a separate fresh ClickHouse instance, never the existing DEV database. The reviewed audit script `scripts/standard_serving_audit.py` expects the source directory to contain `stream-retry/standard/kpi/part-finalized.json` and `batch-retry/standard/{cell_kpi,region_kpi,alerts}.jsonl`. Use those output roots for the Standard commands above. It expects loopback ClickHouse port 18123 and API port 18086, with a private evidence directory containing admin.secret and reader.secret. It refuses an existing cdr_dev or cdr_standard database. On the disposable VM, with unused ports and a new container name, prepare as follows (set SRC to the actual absolute Standard evidence root; A to the absolute API venv Python path):
+
+```bash
+umask 077
+S=$(mktemp -d "$HOME/cdr-standard-serving-XXXXXX")
+python3 - "$S" <<'PY'
+import secrets,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+a=secrets.token_hex(32)
+(p/"admin.secret").write_text(a)
+(p/"reader.secret").write_text(secrets.token_hex(32))
+(p/"admin.env").write_text("CLICKHOUSE_USER=cdr_admin\nCLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1\nCLICKHOUSE_PASSWORD="+a+"\n")
+PY
+sudo docker run -d --name cdr-standard-evaluator --env-file "$S/admin.env" -e TZ=UTC -p 127.0.0.1:18123:8123 --memory 2g --cpus 1 clickhouse:26.8.54.12-jammy
+python3 scripts/standard_serving_audit.py "$S" "$SRC" publish
+CDR_DATASET=standard CDR_CH_ENDPOINT=http://127.0.0.1:18123 CDR_CH_PASSWORD_FILE="$S/reader.secret" "$A" -m uvicorn app.main:app --app-dir api --host 127.0.0.1 --port 18086 >"$S/api.log" 2>&1 &
+API_PID=$!
+# Wait for health before the audit; stop only this process afterwards.
+for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18086/api/v2/health && break; sleep 2; done
+python3 scripts/standard_serving_audit.py "$S" "$SRC" api
+kill "$API_PID"
+```
+
+Expected STANDARD_STORAGE_REPLAY and STANDARD_API PASS. The script compares fields against Batch, including UTC timestamps. Import the separate Standard Grafana JSON using a restricted Standard datasource, following [dashboard guide](../dashboard/README.md). Never copy secret files into evidence archives. This procedure is based on the successful server lab audit, not a verified fresh-VM run.
 
 ## 6. Submission and evidence
 
