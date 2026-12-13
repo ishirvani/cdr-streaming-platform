@@ -54,6 +54,10 @@ Requirements from the project PDF, section 1 (Ingestion), and where each one is 
 
 ---
 
+## Operational safety — shared server
+
+Run commands from the ingestion directory. Coordinate any publishing or broker changes with the project owner. Do not delete Kafka volumes, topics or producer checkpoints, reset application consumer groups, or use `--from-scratch` on the shared broker. Crash tests require a separate disposable broker/VM with independent storage, ports, container names and checkpoints; a different Compose project name alone is not sufficient with the fixed container name and port in this repository. No server reset is required to review this guide.
+
 ## Step 0: Check the machine
 
 **Goal:** know which tools and how much CPU/RAM you have before choosing settings.
@@ -67,8 +71,7 @@ df -h /home/admin/cdr-streaming-platform/ingestion/      # disk space
 docker ps                  # what's already running (cdr-api-dev on 8081,cdr-api on 8080)
 ```
 
-**Why it matters:** with only ~10 GiB free RAM we limit the Kafka heap to 768 MB?
-(Step 4) and use a single broker. The PDF says the node count doesn't affect the grade; correctness does.
+**Why it matters:** the documented lab configuration uses a 768 MiB Kafka heap (Step 4) and a single broker. Total process memory includes off-heap memory; measure it rather than treating heap size as total usage. The PDF says the node count doesn't affect the grade; correctness does.
 
 ---
 
@@ -114,9 +117,10 @@ generated_*/         # output of generate.py
 ### 3a. Integrity (acceptance test: "SHA-256 of files matches the Manifest")
 
 ```bash
-cd //home/admin/cdr-streaming-platform/ingestion/data
+cd /home/admin/cdr-streaming-platform/ingestion/data
 python3 -I verify_integrity.py dev
 python3 -I verify_integrity.py standard
+cd ..
 ```
 
 ### 3b. `scripts/archive_raw.sh`. Verify and archive raw telecom data for replay
@@ -236,7 +240,7 @@ Keep data for 7 days or 20 GiB per partition. This is what makes **replay** poss
       - kafka-data:/var/lib/kafka/data
 ```
 A **named volume**: topic data survives `docker compose down` and container re-creation.
-(Only `docker compose down -v` deletes it. Be careful with `-v`.)
+Volume removal destroys persisted Kafka data and checkpoints. Never remove the shared volume.
 
 ```yaml
     healthcheck:
@@ -287,7 +291,7 @@ SCHEMA_TAG = "v1"
 PARTITIONS = int(os.environ.get("KAFKA_PARTITIONS", "6"))
 DATASETS = ("dev", "standard")
 ```
-6 partitions = up to 6 Spark tasks reading in parallel, which is enough for 2 CPUs with room to grow.
+With default Kafka source partitioning, six Kafka partitions normally yield six Spark input partitions per micro-batch. Actual simultaneous tasks depend on available executor cores, spark.task.cpus and scheduling; shuffle partitions are a separate setting. Benchmark rather than assuming a fixed task/core ratio. Do not change Kafka partition counts on existing topics casually: key-to-partition mapping can change.
 
 ```python
 @dataclass(frozen=True)
@@ -323,15 +327,15 @@ Where the producer stores how far it has read (Step 8).
 
 ```bash
 ./scripts/create_topics.sh
-docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
-docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+sudo docker exec -i telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
   --describe --topic telecom.cdr.standard.v1
 ```
 
 Important lines:
 
 ```bash
-K="docker exec -i ${CONTAINER} /opt/kafka/bin"
+K="sudo docker exec -i ${CONTAINER} /opt/kafka/bin"
 ```
 We run Kafka's own CLI tools **inside the container**, so you don't need Java/Kafka on the host.
 
@@ -570,6 +574,10 @@ The exit code is **1** if any delivery failed.
 
 ---
 
+### Transaction sizing for a rate-limited demo
+
+Member 1's updated guide (commit `edf4f1e49845709f1d5f17f4a12f42e367c17738`) explains that a transaction groups records and its checkpoint. With `read_committed`, consumers see committed data, not open or aborted transactions. At a positive rate R, N/R is an approximate fill time, excluding queueing, retries and commit overhead. With the configured 120 s transaction timeout, N <= R * 60 is a conservative starting heuristic, not a guarantee; a five-second demo target suggests N near R * 5. The default 5,000 is not a hard maximum. At rate 0 (unlimited), measure actual duration. For example, 200 records/s and 1,000 records/transaction target about five seconds plus overhead. Do not infer exact visibility latency or broker abort timing from this estimate.
+
 ## Step 9: `ingestion/verify_topics.py`. Prove what's in Kafka
 
 ```bash
@@ -591,7 +599,7 @@ Memory trick: for 1M `event_id`s it stores an 8-byte **BLAKE2b hash** of each id
 
 Exit code **0** = everything OK, **1** = something failed. Scripts can depend on it.
 
-### Results we got
+### Historical results reported by member 1 (not a fresh independent rerun)
 
 | Topic | In Kafka | MANIFEST | Duplicates | Cells split | OK |
 |---|---|---|---|---|---|
@@ -608,23 +616,33 @@ because 200 cells hash into 6 partitions. That's normal. What matters is that ev
 
 ---
 
-## Step 10: Test the restart behaviour (crash test)
+## Step 10: Test restart behaviour (crash test)
 
-This shows the PDF requirement *"document the behaviour after Restart"*.
+### 10a. DEV crash and resume — isolated lab only
+
+Preconditions: a disposable broker/VM, healthy Kafka, verified DEV archive, empty DEV CDR topic and no existing checkpoint for this dataset/source/file, no concurrent producer, and the correct bootstrap address. Do not clear the shared broker to satisfy these conditions. Run from the ingestion directory on the isolated VM.
 
 ```bash
-# 1) Crash in the MIDDLE of a transaction (22000 is not a multiple of 5000)
-.venv/bin/python ingestion/producer.py --dataset standard --source cdr --txn-size 5000 --crash-after 22000
-echo $?        # 3 = simulated crash (the hidden --crash-after test hook calls os._exit(3))
-
-# 2) Restart normally
-.venv/bin/python ingestion/producer.py --dataset standard --source cdr --txn-size 5000
-
-# 3) Prove there are no duplicates
-.venv/bin/python ingestion/verify_topics.py --dataset standard --sources cdr
+bash scripts/create_topics.sh
+sudo docker exec telecom-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic telecom.cdr.dev.v1
+.venv/bin/python ingestion/producer.py --dataset dev --source inventory
+.venv/bin/python ingestion/producer.py --dataset dev --source cdr --rate 200 --txn-size 1000 --crash-after 2500; echo "exit=$?"
 ```
 
-What happened in our run:
+Expected simulated exit: 3. Two transactions commit 2,000 records; the next 500 are in an uncommitted transaction (not necessarily all delivered to the broker). The next producer instance uses the same transactional ID and resolves the old open transaction; the committed checkpoint remains 2,000.
+
+```bash
+.venv/bin/python ingestion/producer.py --dataset dev --source cdr --txn-size 1000
+.venv/bin/python ingestion/verify_topics.py --dataset dev --sources cdr; echo "exit=$?"
+```
+
+Member 1 reported resume_after_line=2000, sent=8000 on restart, 10,000 committed records matching the manifest, zero duplicate event IDs and no keys split across partitions. Check the actual JSON fields and exit status; the verifier alone does not establish every end-to-end property. A normal rerun against the same intact, fully committed input should send zero records. This is not a fresh test performed by the documentation reviewer.
+
+### 10b. Standard — preserve historical evidence
+
+The earlier README recorded the following Standard crash/recovery run. It is member-reported historical evidence, not an independently repeated Standard acceptance test. The crash hook counts records sent in the current invocation, not the absolute source line.
+
+Historical run:
 
 | Run | Resumed after line | Result |
 |---|---|---|
@@ -635,63 +653,58 @@ What happened in our run:
 
 The restart ran 960,000 records in 170 s, about **5,644 msg/s** on 2 CPUs. That number is a useful benchmark data point.
 
-Also: running a producer again after it already finished prints `resume_after_line=<last line>` and sends **0** records. That's safe to run any time.
 
-### Consumer Group, Offset and Restart on the consumer side
+The later member report also records Standard CDR producer sent=1,000,000 with delivery_errors=0 and matching SHA-256; this is producer evidence, not proof of the complete Kafka-to-Spark-to-ClickHouse-to-API path. Independent Standard readback/recovery and end-to-end acceptance remain open.
 
-This is the behaviour Spark (Stage 2) will rely on, shown with Kafka's console tools:
+### 10c. Consumer Group, Offset, Restart and Replay
+
+Use a dedicated demo group only, never a Spark/application group. The following is for the isolated DEV lab after the 10,000-record verification. Start with a new demo group; ensure it has no active consumers before offset reset.
 
 ```bash
-K="docker exec -i telecom-kafka /opt/kafka/bin"; B="--bootstrap-server localhost:9092"
+K="sudo docker exec -i telecom-kafka /opt/kafka/bin"; B="--bootstrap-server localhost:9092"
+G="noc-ingest-demo-$(date +%s)"
 
-# a) a consumer group reads 4000 records, then stops
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
+$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group "$G" \
    --from-beginning --max-messages 4000 --isolation-level read_committed --timeout-ms 20000 >/dev/null
+$K/kafka-consumer-groups.sh $B --describe --group "$G"
 
-# b) look at the group's committed offsets and LAG
-$K/kafka-consumer-groups.sh $B --describe --group noc-ingest-demo
+# Resume the same demo group; inspect actual committed offsets and output.
+$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group "$G" \
+   --isolation-level read_committed --timeout-ms 20000 | wc -l
+$K/kafka-consumer-groups.sh $B --describe --group "$G"
 
-# c) restart the same group: it continues where it stopped
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
-   --isolation-level read_committed --timeout-ms 15000 | wc -l          # → 6000
-
-# d) REPLAY: move the group back to the beginning
-$K/kafka-consumer-groups.sh $B --group noc-ingest-demo --topic telecom.cdr.dev.v1 \
+# Only when the demo group is inactive: preview, then explicitly reset it.
+$K/kafka-consumer-groups.sh $B --group "$G" --topic telecom.cdr.dev.v1 \
+   --reset-offsets --to-earliest --dry-run
+$K/kafka-consumer-groups.sh $B --group "$G" --topic telecom.cdr.dev.v1 \
    --reset-offsets --to-earliest --execute
-$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group noc-ingest-demo \
-   --isolation-level read_committed --timeout-ms 20000 | wc -l          # → 10000
+$K/kafka-console-consumer.sh $B --topic telecom.cdr.dev.v1 --group "$G" \
+   --isolation-level read_committed --timeout-ms 20000 | wc -l
 ```
 
-Terms to explain to your coworker:
+Expected logical replay count: 10,000 if the entire verified dataset is retained. A consumer restart resumes from committed offsets; auto-commit timing can cause re-delivery, so do not claim exactly-once consumer processing from this demonstration. Compare actual event IDs, counts, per-partition offsets and exit status (a console timeout may be expected). Member 1's later evidence shows 10,000 output lines versus a console summary of 10,008; this discrepancy requires raw-output/offset reconciliation and is not silently resolved here.
 
-* **Offset** = the position of a message inside a partition (0, 1, 2, …). It only grows.
-* **Consumer group** = a name. Kafka remembers, *per group and partition*, the last committed offset.
-* **LAG** = `LOG-END-OFFSET − CURRENT-OFFSET` = how many messages the group hasn't read yet. After (a), LAG was 1502/1002/…; after (c), it was 0 everywhere.
-* **Restart** = a consumer in the same group continues from the committed offset (4,000 + 6,000 = 10,000, nothing counted twice).
-* **Replay** = reset the offsets (`--to-earliest`, or `--to-datetime 2026-01-01T00:00:00.000`) and read again. This works because retention is 7 days and nothing was deleted.
-* Offsets include **transaction markers**, so `LOG-END-OFFSET` (e.g. 3002) is a bit larger than the real record count (3000). That's normal.
-
-> **Note for Stage 2 (Spark):** Structured Streaming does **not** use a consumer group's
-> committed offsets. It stores offsets in its own **checkpointLocation**. Restart = same
-> checkpoint directory. Replay = new checkpoint directory + `startingOffsets=earliest`.
-> Spark must read with `kafka.isolation.level=read_committed`, or it would also see aborted records.
+* Offset: position in a partition; committed group offset is the next position to consume.
+* LAG: LOG-END-OFFSET minus CURRENT-OFFSET, an offset distance, not necessarily a count of readable records. Transaction markers and aborted records occupy offsets; open transactions may restrict visibility. A snapshot with nonzero lag does not establish sustained lag or loss.
+* Replay: reread retained records using a dedicated group or isolated checkpoint; retention is bounded by time and size.
+* Spark Structured Streaming uses its own checkpointLocation. Restart with the same checkpoint; intentional replay uses a new isolated checkpoint and startingOffsets=earliest, with a safe sink/replay plan. Set kafka.isolation.level=read_committed. Resetting a console consumer group does not reset Spark.
 
 ---
 
 ## Step 11: `scripts/run_ingestion.sh`. Everything in one command (the last step, done manually)
 
-This is the step my answer was cut off on. Here is how to do it yourself.
+Run the following only on an authorized deployment; use the existing healthy broker without restarting it unnecessarily.
 
 ### 11a. Do every step by hand (good for learning)
 
 ```bash
-cd /mnt/monitoring
+cd /home/admin/cdr-streaming-platform/ingestion
 ```
 ```bash
-docker compose up -d kafka
+sudo docker compose up -d kafka
 ```
 ```bash
-docker inspect -f '{{.State.Health.Status}}' telecom-kafka
+sudo docker inspect -f '{{.State.Health.Status}}' telecom-kafka
 ```
 (Repeat until it prints `healthy`.)
 ```bash
@@ -742,9 +755,9 @@ Safe bash (see Step 3). `trap ... ERR` prints the exact line that failed.
 Tells you how to fix a missing venv.
 
 ```bash
-docker compose up -d kafka >/dev/null
+sudo docker compose up -d kafka >/dev/null
 for _ in $(seq 1 36); do
-  [[ "$(docker inspect -f '{{.State.Health.Status}}' telecom-kafka)" == "healthy" ]] && break
+  [[ "$(sudo docker inspect -f '{{.State.Health.Status}}' telecom-kafka)" == "healthy" ]] && break
   sleep 5
 done
 ```
@@ -771,12 +784,9 @@ Each stage has its **own exit code**, so you know which stage failed from the nu
 Our smoke test on dev: all topics `exists`, all producers resumed at the last line
 (0 new records, so no duplicates), and verification `ok: true`.
 
-### 11c. Start over from zero (optional, destructive)
+### 11c. Fresh test environment
 
-```bash
-docker compose down -v
-```
-`-v` **deletes the Kafka volume, so all topics, data and checkpoints are gone.** Only do this when you really want a fresh start. Then run 11a or 11b again.
+Provision a separate disposable broker/VM with independent storage and checkpoints. Never remove the shared Kafka volume or recreate shared topics to start a test. Preserve raw archives and evidence.
 
 ---
 
@@ -790,7 +800,7 @@ docker compose down -v
 | `checksum mismatch ... refusing to publish` | file corrupted or replaced | re-extract the zip, `python3 -I data/verify_integrity.py data/dev` |
 | producer sends 0 records | already fully published (checkpoint) | expected. Use `--from-scratch` only for a deliberate republish into an empty topic |
 | `Fenced` / `ProducerFenced` error | two producers with the same dataset+source at once | run only one at a time; the newer one wins |
-| verify shows more records than manifest | someone used `--from-scratch` on a full topic | Stage 2 dedups by `event_id`, or recreate the topic |
+| verify shows more records than manifest | someone used `--from-scratch` on a full topic | Stop publishing; investigate and reconcile with the project owner. Do not recreate shared topics. |
 
 ---
 
