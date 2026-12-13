@@ -88,12 +88,14 @@ python streaming\tests\test_atomic_snapshot_crash.py
 ## Tests (Kafka — local Member-1 compose or SSH tunnel)
 
 ```bat
+REM Isolated lab only; never reset the shared broker
 cd ingestion
 docker compose up -d
 REM create topics + produce DEV sample (PowerShell):
 powershell -File ..\streaming\scripts\bootstrap_local_kafka.ps1
 powershell -File ..\streaming\scripts\produce_dev_via_docker.ps1 500
 
+cd ..
 set CDR_FAIL_ON_DATA_LOSS=true
 python streaming\tests\test_kafka_live_local.py
 python streaming\tests\test_kafka_read_dev.py
@@ -131,3 +133,30 @@ Volumes: `../ingestion/data`, `./out`, `./checkpoints`, `./jars`.
 - Checkpoints/outputs default: `C:\hadoop\cdr-checkpoints`, `C:\hadoop\cdr-stream-out`
 - Large jars are gitignored; download with `scripts/download_kafka_jars.py`
 - `is_final` uses watermark (max end_window − 3 minutes) unless `--finalize-complete`
+
+## Final audit and safe Linux execution
+
+Original implementation: Member 02 (Pegah Zolfaghari); audit remediation: Member 04 with AI assistance. See [independent audit](../docs/audit/member02/RESULTS.md), [restart verification](../docs/audit/member02/restart-verification.json) and [contract verification](../docs/audit/member02/contract-verification.json).
+
+From repository root, in a dedicated lab with Python, Java 17 and verified input archives:
+
+```bash
+python3 -m venv .venv-stream
+source .venv-stream/bin/activate
+python -m pip install -r streaming/requirements.txt
+export PYTHONPATH="$PWD"
+bash streaming/scripts/run_dev.sh
+python streaming/tests/test_late_multibatch_watermark.py
+python streaming/tests/test_atomic_snapshot_crash.py
+```
+
+Spark 3.5.3, kafka-python 2.0.3 and lz4 4.4.5 are pinned. Download Kafka jars as described above before Kafka execution. Use private output and checkpoint locations; inspect `python -m streaming.src.stream_job --help` for current options. Restart with the same checkpoint; intentional replay requires a separate checkpoint and isolated sink. Do not reset shared Kafka groups or delete checkpoints. The finite-file finalization option must not be used to prematurely close live windows.
+
+| Evidence | Result |
+|---|---|
+| Independent DEV Kafka audit | 10,000 unique records; 20 cells; zero null/wrong/split keys |
+| DEV finalized comparison | 400 KPI, 3 alerts, 10,000 attempts; zero KPI errors; restart PASS |
+| Audit corrections | kafka-python 2.0.2 to 2.0.3; alert finality mismatch 1 to 0 |
+| Standard file-mode member evidence | 1,000,000 valid unique, zero quarantine, 20,000 KPI, 6 alerts |
+
+Standard evidence: [file-mode log](../docs/member02/evidence_main_standard.txt). It is not a continuous Kafka-to-API test. Continuous streaming, fresh late-data correction and full Standard integration remain separate acceptance gates. For handoff use finalized snapshots, not the sum of intermediate batches. The Windows paths above are historical examples; adapt them to your own installation. After the Kafka setup commands, return to repository root before running Python tests.
