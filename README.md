@@ -1,23 +1,60 @@
 # CDR Streaming Platform
 
-پروژه پایانی بوت‌کمپ: پردازش CDR از ورودی خام تا KPI و داشبورد.
+پروژه پایانی بوت‌کمپ: پردازش داده مصنوعی CDR، محاسبه شاخص‌های شبکه، تشخیص هشدار و نمایش نتایج. کد چهار عضو در شاخه اصلی قرار دارد. پذیرش آزمایشگاهی DEV با پذیرش کامل Standard یا محیط عملیاتی یکسان نیست.
 
-## معماری هدف (هنوز پیاده‌سازی نشده)
-Raw gzip + Manifest → Kafka → Spark Structured Streaming → ClickHouse → FastAPI → Dashboard
+## Architecture
 
-مسیر مستقل: Raw → Spark SQL Batch → Reconciliation / Backfill → ClickHouse. آزمایش HDFS و Kubernetes جداگانه است.
+```mermaid
+flowchart LR
+  A[Raw gzip + Manifest] --> B[Kafka]
+  B --> C[Spark Streaming]
+  C --> D[Finalized snapshots]
+  D --> E[ClickHouse]
+  E --> F[FastAPI v2]
+  E --> G[Grafana]
+  A --> H[Independent Spark Batch]
+  H --> I[Reconciliation / Backfill]
+  D --> I
+  I --> E
+```
 
-## مالکیت و شاخه‌ها
-| عضو | شاخه | مسیرها | تسک‌ها |
-|---|---|---|---|
-| 1 | `feature/ingestion` | `infra/`, `ingestion/` | ING-01..06 |
-| 2 | `feature/streaming` | `streaming/` | STR-01..06 |
-| 3 | `feature/batch-storage` | `storage/`, `batch/`, `reconcile/` | BAT-01..06 |
-| 4 | `feature/api-ops` | `api/`, `dashboard/`, `ci/`, `k8s/`, `.github/` | OPS-01..06 |
+HDFS and Kubernetes are separate laboratory exercises. The diagram describes the component handoffs, not a claim that continuous Standard publication is accepted.
 
-`develop` شاخه ادغام و `main` نسخه پایدار است. تغییرات مشترک در `contracts/` و فایل Compose با هماهنگی تیم انجام شود. برای قواعد کار به [CONTRIBUTING.md](CONTRIBUTING.md) مراجعه کنید.
+## Team and execution guides
 
-## وضعیت
-این مخزن فقط اسکلت اولیه است. هیچ سرویس، قرارداد نهایی، Pipeline اجرایی یا داده واقعی در آن وجود ندارد. هر عضو باید README بخش خود را با دستور اجرا، نسخه ابزارها، تست و وابستگی تکمیل کند. Compose مشترک در `infra/compose.yaml` توسط عضو ۱ ایجاد خواهد شد.
+| Member | Scope | Guides |
+|---|---|---|
+| مهسا بیغوله | ING-01..06 | [Ingestion](ingestion/README.md) |
+| پگاه ذوالفقاری | STR-01..06 | [Streaming](streaming/README.md), [independent audit](docs/audit/member02/RESULTS.md) |
+| پوریا نجف‌راد | BAT-01..06 | [Batch](batch/README.md), [Storage](storage/README.md), [Reconciliation](reconcile/README.md) |
+| سید ایمان شیروانی | API / Operations | [API](api/README.md), [Dashboard](dashboard/README.md), [Kubernetes](k8s/README.md), [CI](ci/README.md) |
 
-داده واقعی، فایل‌های حجیم، Secret، Checkpoint و خروجی‌های اجرا در Git قرار نگیرند. گزارش اجرای واقعی در Google Drive اختصاصی عضو ثبت شود.
+## Reproduction order
+
+1. Clone the repository and inspect the main commit. Use a disposable lab or authorized project server; do not reset shared Kafka, ClickHouse or HDFS storage.
+2. Obtain the supplied synthetic DEV/Standard dataset archive separately. Verify MANIFEST checksums and prepare raw archive as in the ingestion guide. Never commit raw data or credentials.
+3. Follow Ingestion to prepare Kafka topics and publish verified data; use read_committed and preserve checkpoints.
+4. Follow Streaming to run quality checks, deduplication, one-minute UTC windows, three-minute watermark, KPI and alert generation. Read finalized snapshots only.
+5. Run independent Batch, compare with Streaming, then use the explicit DEV storage integration procedure. Keep registry and publication identity stable.
+6. Provision restricted API views and reader credentials in the authorized environment; run API tests and verify v2 health, KPI and alerts. Import the Grafana artifact.
+7. For isolated HDFS, Kubernetes, backup/restore and benchmark exercises, follow the respective guides.
+
+There is no claim of a single-command clean-room deployment. Fixed names, ports, credentials and local images require environment-specific preparation.
+
+## Recorded results and acceptance scope
+
+| Check | DEV | Standard |
+|---|---|---|
+| Dataset records | 10,000 | 1,000,000 |
+| Independent Batch cell/region/alerts | 400 / 80 / 3 | 20,000 / 400 / 6 |
+| Kafka-to-Streaming finite audit | 10,000 unique; 400 KPI; 3 alerts; restart PASS | Not independently accepted |
+| Producer | Recovery evidence recorded | Member-reported 1,000,000 sent, zero delivery errors |
+| Storage/API | DEV laboratory integration; API v2 | Not accepted end-to-end |
+
+Sources: [ingestion evidence](ingestion/README.md), [streaming audit](docs/audit/member02/RESULTS.md), [Standard file-mode log](docs/member02/evidence_main_standard.txt), [Batch](batch/bat03/README.md), [DEV integration](storage/DEV_INTEGRATION.md), [benchmark](batch/bat06/README.md), [API CI](https://github.com/ishirvani/cdr-streaming-platform/actions/runs/49057858462).
+
+Remaining gates: continuous Standard Kafka-to-API, full anomaly/replay acceptance, fresh late-data correction, stable publication revision allocation, complete Lag/monitoring, image build/CD and production risk acceptance. DEV evidence is not a production SLA.
+
+## Submission and repository rules
+
+Technical reports (Word/PDF), presentation, defense guides, team contributions, demo video and raw evidence are separate submission artifacts. See [server operations repository](https://github.com/ishirvani/cdr-server-ops) for the auxiliary health-service lab. Follow [CONTRIBUTING](CONTRIBUTING.md) for coordination; main is the reviewed integration baseline. Never commit secrets, raw CDR, generated checkpoints or private runtime evidence.
