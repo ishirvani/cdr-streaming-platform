@@ -1,7 +1,7 @@
 # Final laboratory Standard audit — 2026-12-13
 
 Tested code: `6b03021bc15f4de16e9e9635defd359e1a35d429`.
-Execution: Seyed Iman Shirvani (Member 04 / team lead), with ChatGPT-assisted audit commands; original component implementation credited to Members 01–04. Evidence basis: operator-provided terminal screenshots reviewed in chat, not independently retrieved raw logs.
+Execution: Seyed Iman Shirvani (Member 04 / team lead), with ChatGPT-assisted audit commands; original component implementation credited to Members 01–04. Evidence basis: operator-provided terminal screenshots and subsequently supplied raw evidence archive, independently inspected offline; no direct live-server access.
 
 | Gate | Observed result |
 |---|---|
@@ -24,3 +24,7 @@ Server evidence paths (operator retained):
 - ~/cdr-final-restart.log
 
 Scope: Standard Kafka-to-finalized Spark and independent Batch reconciliation accepted for finite synthetic data. Standard ClickHouse sink/API, continuous publication, fresh late-data correction and production acceptance are NOT established. Existing DEV API remains unchanged. No raw CDR, credentials or unverified raw log copies are included here.
+
+## Offline evidence verification
+
+Received `CDR_Final_Test_Evidence.tar.gz`. All 18 original payload files matched the supplied SHA256 manifest; its self-referential checksum entry was invalid and was removed in the corrected submission archive. Independent offline comparison of the actual Batch and Streaming JSONL snapshots found 20,000 unique matching cell-window keys and six matching alert IDs, with zero missing, extra or differing checked fields (counts, rates, region, end window, finality and alert metadata). Both cell and regional totals were 1,000,000 attempts; 400 regional rows; zero open streaming windows. DEV API JSON contained 400/80/3 items with is_mock=false. Restart log hashes match the delivered final snapshots; the original pre-restart files were not included. Kafka scan and restart execution are supported by supplied logs, not independently rerun. Corrected archive includes OFFLINE_VERIFICATION.json; original payloads preserved.
