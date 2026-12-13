@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -20,6 +21,13 @@ VIEWS = {
 }
 
 MAX_ROWS = 10000
+
+
+def dataset():
+    value = os.environ.get('CDR_DATASET', 'dev')
+    if value not in ('dev', 'standard'):
+        raise HTTPException(503, 'Invalid dataset configuration')
+    return value
 
 
 def read(sql, params=None):
@@ -99,7 +107,7 @@ def utc_column(name):
 def fetch(kind, columns, where, params, order):
     rows = read(
         "SELECT " + ", ".join(columns)
-        + " FROM cdr_dev." + VIEWS[kind] + " AS src"
+        + f" FROM cdr_{dataset()}." + VIEWS[kind] + " AS src"
         + where
         + " ORDER BY " + order
         + f" LIMIT {MAX_ROWS + 1}",
@@ -119,14 +127,14 @@ def health_v2():
     for view in VIEWS.values():
         read(
             f"SELECT count() AS n FROM "
-            f"(SELECT 1 FROM cdr_dev.{view} LIMIT 1)"
+            f"(SELECT 1 FROM cdr_{dataset()}.{view} LIMIT 1)"
         )
 
     return {
         "status": "ok",
         "service": "cdr-api",
         "data_source": "clickhouse",
-        "dataset": "dev",
+        "dataset": dataset(),
         "is_mock": False,
         "clickhouse_connected": True,
     }
@@ -176,6 +184,7 @@ def kpis_v2(
     )
 
     return {
+        "dataset": dataset(),
         "count": len(rows),
         "items": rows,
     }
@@ -214,6 +223,7 @@ def alerts_v2(
     )
 
     return {
+        "dataset": dataset(),
         "count": len(rows),
         "items": rows,
     }
