@@ -31,7 +31,7 @@ HDFS and Kubernetes are separate laboratory exercises. The diagram describes the
 
 ## Reproduction order
 
-Start here: [Clean Linux evaluator quickstart](docs/QUICKSTART_LINUX.md) (reviewed, fresh-VM execution pending).
+Start here: [Clean Linux evaluator quickstart](docs/QUICKSTART_LINUX.md) (one execution accepted by the project owner; no independent rerun in this update).
 
 1. Clone the repository and inspect the main commit. Use a disposable lab or authorized project server; do not reset shared Kafka, ClickHouse or HDFS storage.
 2. Obtain the supplied synthetic DEV/Standard dataset archive separately. Verify MANIFEST checksums and prepare raw archive as in the ingestion guide. Never commit raw data or credentials.
@@ -41,7 +41,7 @@ Start here: [Clean Linux evaluator quickstart](docs/QUICKSTART_LINUX.md) (review
 6. Provision restricted API views and reader credentials in the authorized environment; run API tests and verify v2 health, KPI and alerts. Import the Grafana artifact.
 7. For isolated HDFS, Kubernetes, backup/restore and benchmark exercises, follow the respective guides.
 
-There is no claim of a single-command clean-room deployment. Fixed names, ports, credentials and local images require environment-specific preparation.
+One execution of the V1.9 installation package in the project environment has been accepted by the project owner. This records that accepted execution; it does not guarantee repeatability on every clean-room VM. Fixed names, ports, credentials and local images require environment-specific preparation.
 
 ## Recorded results and acceptance scope
 
@@ -58,7 +58,7 @@ Latest evidence: [Final Standard laboratory audit (2026-12-13)](docs/audit/FINAL
 
 Sources: [ingestion evidence](ingestion/README.md), [streaming audit](docs/audit/member02/RESULTS.md), [Standard file-mode log](docs/member02/evidence_main_standard.txt), [Batch](batch/bat03/README.md), [DEV integration](storage/DEV_INTEGRATION.md), [benchmark](batch/bat06/README.md), [API CI](https://github.com/ishirvani/cdr-streaming-platform/actions/runs/49057858462).
 
-Remaining gates: continuous Standard Kafka-to-API, fresh-machine execution, visual dashboard inspection, fresh late-data correction, stable publication revision allocation, complete Lag/monitoring, image build/CD and production risk acceptance. DEV evidence is not a production SLA.
+Remaining gates: continuous Standard Kafka-to-API, repeatable fresh-machine execution, visual dashboard inspection, fresh late-data correction, stable publication revision allocation, complete Lag/monitoring, image build/CD and production risk acceptance. DEV evidence is not a production SLA.
 
 ## Submission and repository rules
 
