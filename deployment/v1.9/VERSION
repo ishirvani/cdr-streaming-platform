@@ -1,4 +1,6 @@
-Deployment candidate V1.9
+Deployment V1.9
 Repository baseline: a4c660b701515ede7af6d3be0c167f2ce1aa44b5
 Scope: DEV finite evaluator + Grafana
-Status: integrated runtime not tested
+Acceptance: one real execution accepted by the project owner
+Independent rerun: not performed in this documentation update
+Production / continuous Standard: not included in this acceptance
