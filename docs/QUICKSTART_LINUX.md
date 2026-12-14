@@ -1,6 +1,6 @@
 # Clean Linux lab — evaluator quickstart
 
-Status: reviewed instructions, not yet tested on a fresh VM. Use a disposable Ubuntu 24.04 x86-64 VM, not the shared project server. Suggested 4 vCPU, 16 GiB RAM, 40 GiB free disk. Internet access for Git, pip, Maven and container images; repository read access and supplied synthetic dataset ZIP required. Docker Engine and Compose v2 must already be installed.
+Status: accepted by the project owner after one real execution in the project environment. This record reflects owner acceptance; no independent rerun was performed during this documentation update. Use a disposable Ubuntu 24.04 x86-64 VM, not the shared project server. Suggested 4 vCPU, 16 GiB RAM, 40 GiB free disk. Internet access for Git, pip, Maven and container images; repository read access and supplied synthetic dataset ZIP required. Docker Engine and Compose v2 must already be installed.
 
 ## Automated DEV evaluator (fresh VM only)
 
@@ -10,7 +10,7 @@ After installing the prerequisites in section 1 and extracting the dataset outsi
 bash scripts/evaluator_dev.sh --fresh-vm /absolute/path/to/extracted/dev
 ```
 
-This new candidate installer provisions Kafka, finite Spark DEV, independent Batch, isolated ClickHouse with generated credentials, snapshot publication/replay and real API comparison. It refuses existing named containers/volumes and occupied ports. It stops its own API test process on exit, leaves lab containers running, and never deletes volumes. Do not share the generated secret files. Grafana import, Standard and Kubernetes are separate steps. Fresh-VM execution has not yet been verified; the script is not a certified installer.
+This DEV evaluator provisions Kafka, finite Spark DEV, independent Batch, isolated ClickHouse with generated credentials, snapshot publication/replay and real API comparison. It refuses existing named containers/volumes and occupied ports. It stops its own API test process on exit, leaves lab containers running, and never deletes volumes. Do not share the generated secret files. Grafana import, Standard and Kubernetes are separate steps. The installation path has been accepted by the project owner after one execution; this does not establish continuous Standard production operation.
 
 ## 1. Clone and prepare
 
@@ -98,8 +98,8 @@ python3 scripts/standard_serving_audit.py "$S" "$SRC" api
 kill "$API_PID"
 ```
 
-Expected STANDARD_STORAGE_REPLAY and STANDARD_API PASS. The script compares fields against Batch, including UTC timestamps. Import the separate Standard Grafana JSON using a restricted Standard datasource, following [dashboard guide](../dashboard/README.md). Never copy secret files into evidence archives. This procedure is based on the successful server lab audit, not a verified fresh-VM run.
+Expected STANDARD_STORAGE_REPLAY and STANDARD_API PASS. The script compares fields against Batch, including UTC timestamps. Import the separate Standard Grafana JSON using a restricted Standard datasource, following [dashboard guide](../dashboard/README.md). Never copy secret files into evidence archives. This procedure is based on the successful server lab audit. The project owner's one-time acceptance applies to the installation execution and does not imply continuous Standard production acceptance.
 
 ## 6. Submission and evidence
 
-Record tested commit, commands, exit codes, manifest checks, KPI and alert comparisons, restart checks and timings. Keep raw logs, secrets, generated checkpoints and raw CDR out of Git. Include the synthetic dataset archive separately in the submission package. See [main README](../README.md), [server operations](https://github.com/ishirvani/cdr-server-ops), [Kubernetes](../k8s/README.md) and [CI](../ci/README.md). HDFS and Kubernetes exercises require separate isolated setup. No production acceptance or fresh-VM pass is claimed by this guide.
+Record tested commit, commands, exit codes, manifest checks, KPI and alert comparisons, restart checks and timings. Keep raw logs, secrets, generated checkpoints and raw CDR out of Git. Include the synthetic dataset archive separately in the submission package. See [main README](../README.md), [server operations](https://github.com/ishirvani/cdr-server-ops), [Kubernetes](../k8s/README.md) and [CI](../ci/README.md). HDFS and Kubernetes exercises require separate isolated setup. The project owner has accepted one execution of the installation path; no production SLA or continuous Standard acceptance is claimed.
