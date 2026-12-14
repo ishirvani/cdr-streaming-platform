@@ -32,7 +32,7 @@ bash start-api.sh /path/to/workspace
 API در پیش‌زمینه روی 18085؛ توقف با Ctrl+C. انتظار: ۱۰٬۰۰۰ تلاش، ۴۰۰ Cell KPI، ۸۰ Region KPI و ۳ هشدار.
 
 ## توقف و محدودیت‌ها
-`bash stop.sh --confirm-lab` فقط کانتینرهای مشخص را متوقف می‌کند. Volume حذف نمی‌شود. در شکست نصب لاگ و Workspace را نگه دارید. admin.env، reader.secret و grafana.env محرمانه‌اند. Standard، HDFS و Kubernetes خارج از دامنه این نصب هستند. اجرای یکپارچه بسته و راه‌اندازی Grafana در همان اجرای مورد تأیید پذیرفته شده‌اند. آزمون مجدد در این بازنگری انجام نشده است. Standard، HDFS و Kubernetes خارج از دامنه این نصب هستند.
+`bash stop.sh --confirm-lab` فقط کانتینرهای مشخص را متوقف می‌کند. Volume حذف نمی‌شود. در شکست نصب لاگ و Workspace را نگه دارید. admin.env، reader.secret و grafana.env محرمانه‌اند. اجرای یکپارچه بسته و راه‌اندازی Grafana در همان اجرای مورد تأیید پذیرفته شده‌اند. آزمون مجدد در این بازنگری انجام نشده است. Standard، HDFS و Kubernetes خارج از دامنه این نصب DEV هستند.
 
 - [ایندکس V2.0](https://docs.google.com/document/d/1l8XqQVSBRbw706zZ-b3WdR_y9Ke-UoKhrItG2OC3hUs/edit)
 - [راهنمای Linux](../../docs/QUICKSTART_LINUX.md)
